@@ -1,0 +1,354 @@
+#!/usr/bin/env python3
+"""PadDesk host-side module/plugin toolchain (Python 3 stdlib only).
+
+Commands: env, new, validate, pack, inspect
+All building/packaging runs on the host, never on the tablet.
+"""
+import argparse
+import hashlib
+import json
+import os
+import re
+import shutil
+import sys
+import zipfile
+from pathlib import Path
+
+TOOLS = Path(__file__).resolve().parent
+ROOT = TOOLS.parent
+SPEC = ROOT / "spec"
+TEMPLATES = TOOLS / "templates"
+OUT_DIR = TOOLS / "out"
+
+ID_RE = re.compile(r"^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*$")
+PKG_RE = re.compile(r"^[a-zA-Z][a-zA-Z0-9_]*(?:\.[a-zA-Z][a-zA-Z0-9_]*)+$")
+SEMVER_RE = re.compile(r"^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$")
+PERM_RE = re.compile(r"^core\.[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*)+$")
+CAP_RE = re.compile(r"^[a-z][a-z0-9]*(?:\.[a-z][a-z0-9_]*)+$")
+ENTRY_RE = re.compile(r"^[A-Za-z0-9._/-]+$")
+
+
+def fail(msg, code=1):
+    print(f"error: {msg}", file=sys.stderr)
+    sys.exit(code)
+
+
+def load_permissions():
+    p = SPEC / "permissions.json"
+    if not p.is_file():
+        fail(f"missing {p}")
+    data = json.loads(p.read_text(encoding="utf-8"))
+    return {item["id"] for item in data.get("permissions", [])}
+
+
+def cmd_env(args):
+    toolchain = Path(os.environ.get("PAD_TOOLCHAIN", Path.home() / "dev-env" / "toolchain"))
+    sdk = Path(os.environ.get("ANDROID_SDK", toolchain / "android-sdk"))
+    paths = {
+        "project": ROOT,
+        "tools": TOOLS,
+        "templates": TEMPLATES,
+        "spec": SPEC,
+        "jdk17": Path(os.environ.get("JAVA_HOME", toolchain / "jdk-17")),
+        "android_sdk": sdk,
+        "android_jar": sdk / "platforms/android-34/android.jar",
+        "build_tools": sdk / "build-tools/34.0.0",
+        "adb": sdk / "platform-tools/adb",
+    }
+    for name, p in paths.items():
+        state = "ok" if p.exists() else "missing"
+        print(f"{name:12} {state:7} {p}")
+    return 0
+
+
+def validate_manifest(mod_dir, manifest):
+    """Return list of (code, message)."""
+    errs = []
+    if not isinstance(manifest, dict):
+        return [("PAD-MOD-001", "manifest.json must be a JSON object")]
+    sv = manifest.get("schemaVersion")
+    if not isinstance(sv, int) or sv < 1:
+        errs.append(("PAD-MOD-002", "schemaVersion must be a positive integer"))
+    elif sv > 1:
+        errs.append(("PAD-MOD-003", f"schemaVersion {sv} is newer than supported (1)"))
+
+    mid = manifest.get("id")
+    if not isinstance(mid, str) or not ID_RE.match(mid) or not (2 <= len(mid) <= 64):
+        errs.append(("PAD-MOD-002", "id is missing or does not match ID pattern"))
+    name = manifest.get("name")
+    if not isinstance(name, str) or not (1 <= len(name) <= 80):
+        errs.append(("PAD-MOD-002", "name is missing or invalid"))
+    ver = manifest.get("version")
+    if not isinstance(ver, str) or not SEMVER_RE.match(ver):
+        errs.append(("PAD-MOD-002", "version must be SemVer"))
+    mtype = manifest.get("type")
+    if mtype not in ("web", "app", "plugin", "bridge", "theme"):
+        errs.append(("PAD-MOD-002", "type must be one of web/app/plugin/bridge/theme"))
+
+    for key in ("minFramework", "maxFramework"):
+        v = manifest.get(key)
+        if v is not None and (not isinstance(v, str) or not SEMVER_RE.match(v)):
+            errs.append(("PAD-MOD-002", f"{key} must be SemVer"))
+
+    known = load_permissions()
+    perms = manifest.get("permissions", [])
+    if not isinstance(perms, list) or any(not isinstance(p, str) for p in perms):
+        errs.append(("PAD-MOD-002", "permissions must be an array of strings"))
+    else:
+        if len(set(perms)) != len(perms):
+            errs.append(("PAD-MOD-002", "permissions contains duplicates"))
+        for p in perms:
+            if not PERM_RE.match(p):
+                errs.append(("PAD-PRM-004", f"invalid permission id format: {p}"))
+            elif p not in known:
+                errs.append(("PAD-PRM-004", f"unknown permission id: {p}"))
+
+    for key in ("provides", "requires"):
+        arr = manifest.get(key, [])
+        if not isinstance(arr, list):
+            errs.append(("PAD-MOD-002", f"{key} must be an array"))
+            continue
+        for item in arr:
+            if not isinstance(item, dict):
+                errs.append(("PAD-MOD-002", f"{key} item must be an object"))
+                continue
+            cid = item.get("id")
+            if not isinstance(cid, str) or not CAP_RE.match(cid):
+                errs.append(("PAD-MOD-002", f"invalid capability id in {key}: {cid}"))
+            if key == "provides":
+                cv = item.get("version")
+                if not isinstance(cv, str) or not SEMVER_RE.match(cv):
+                    errs.append(("PAD-MOD-002", f"provides.version must be SemVer for {cid}"))
+
+    # Type-specific rules mirroring spec/manifest.schema.json allOf.
+    if mtype in ("web", "theme"):
+        entry = manifest.get("entry")
+        if not isinstance(entry, str) or not ENTRY_RE.match(entry) or ".." in entry.split("/"):
+            errs.append(("PAD-MOD-004", "web/theme requires safe relative entry"))
+        else:
+            target = (mod_dir / entry).resolve()
+            try:
+                target.relative_to(mod_dir.resolve())
+            except ValueError:
+                errs.append(("PAD-MOD-004", "entry escapes module directory"))
+            else:
+                if not target.is_file():
+                    errs.append(("PAD-MOD-004", f"entry file not found: {entry}"))
+    if mtype == "app":
+        pkg = manifest.get("package")
+        if not isinstance(pkg, str) or not PKG_RE.match(pkg):
+            errs.append(("PAD-MOD-002", "app requires valid package"))
+    if mtype in ("plugin", "bridge"):
+        pkg = manifest.get("package")
+        if not isinstance(pkg, str) or not PKG_RE.match(pkg):
+            errs.append(("PAD-MOD-002", f"{mtype} requires valid package"))
+        prov = manifest.get("provider")
+        if not isinstance(prov, dict):
+            errs.append(("PAD-MOD-002", f"{mtype} requires provider object"))
+        else:
+            for k in ("authority", "service", "interfaceVersion"):
+                if not isinstance(prov.get(k), str) or not prov.get(k):
+                    errs.append(("PAD-MOD-002", f"provider.{k} is required"))
+            caps = prov.get("capabilities", [])
+            if not isinstance(caps, list):
+                errs.append(("PAD-MOD-002", "provider.capabilities must be an array"))
+            else:
+                for c in caps:
+                    if not isinstance(c, dict) or not isinstance(c.get("id"), str) or not CAP_RE.match(c.get("id", "")):
+                        errs.append(("PAD-MOD-002", f"invalid provider capability: {c}"))
+                    elif not isinstance(c.get("version"), str) or not SEMVER_RE.match(c.get("version", "")):
+                        errs.append(("PAD-MOD-002", f"invalid provider capability version: {c}"))
+    return errs
+
+
+def load_manifest(mod_dir):
+    p = mod_dir / "manifest.json"
+    if not p.is_file():
+        fail("PAD-MOD-001: manifest.json not found", 2)
+    try:
+        return json.loads(p.read_text(encoding="utf-8"))
+    except Exception as e:
+        fail(f"PAD-MOD-001: manifest.json is not valid JSON: {e}", 2)
+
+
+def cmd_validate(args):
+    mod_dir = Path(args.dir).resolve()
+    if not mod_dir.is_dir():
+        fail(f"not a directory: {mod_dir}", 2)
+    manifest = load_manifest(mod_dir)
+    errs = validate_manifest(mod_dir, manifest)
+    if errs:
+        for code, msg in errs:
+            print(f"{code}: {msg}", file=sys.stderr)
+        return 2
+    print(f"OK {manifest.get('id')} {manifest.get('version')} ({manifest.get('type')})")
+    return 0
+
+
+def sha256_file(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1024 * 1024), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def collect_files(mod_dir):
+    files = []
+    for p in sorted(mod_dir.rglob("*")):
+        if p.is_file():
+            rel = p.relative_to(mod_dir).as_posix()
+            if rel in ("checksums.sha256", "signature.p7s"):
+                continue
+            files.append((rel, p))
+    return files
+
+
+def cmd_pack(args):
+    mod_dir = Path(args.dir).resolve()
+    if not mod_dir.is_dir():
+        fail(f"not a directory: {mod_dir}", 2)
+    manifest = load_manifest(mod_dir)
+    errs = validate_manifest(mod_dir, manifest)
+    if errs:
+        for code, msg in errs:
+            print(f"{code}: {msg}", file=sys.stderr)
+        return 2
+    files = collect_files(mod_dir)
+    checksum_lines = [f"{sha256_file(p)}  {rel}\n" for rel, p in files]
+    checksum_bytes = "".join(checksum_lines).encode("utf-8")
+    OUT_DIR.mkdir(parents=True, exist_ok=True)
+    if args.output:
+        out = Path(args.output).resolve()
+        out.parent.mkdir(parents=True, exist_ok=True)
+    else:
+        out = OUT_DIR / f"{manifest['id']}-{manifest['version']}.pdpkg"
+    with zipfile.ZipFile(out, "w", compression=zipfile.ZIP_DEFLATED) as z:
+        for rel, p in files:
+            z.write(p, rel)
+        z.writestr("checksums.sha256", checksum_bytes)
+    print(f"packed: {out}")
+    print(f"sha256: {sha256_file(out)}")
+    return 0
+
+
+def cmd_inspect(args):
+    p = Path(args.file).resolve()
+    if not p.is_file():
+        fail(f"file not found: {p}", 2)
+    with zipfile.ZipFile(p) as z:
+        names = z.namelist()
+        if "manifest.json" not in names:
+            fail("PAD-PKG-001: manifest.json missing in package", 2)
+        manifest = json.loads(z.read("manifest.json").decode("utf-8"))
+        print(f"id={manifest.get('id')} version={manifest.get('version')} type={manifest.get('type')}")
+        print(f"files={len(names)}")
+        if "checksums.sha256" in names:
+            expected = {}
+            for line in z.read("checksums.sha256").decode("utf-8").splitlines():
+                if not line.strip():
+                    continue
+                digest, rel = line.split("  ", 1)
+                expected[rel] = digest
+            bad = []
+            for rel, digest in expected.items():
+                if rel not in names:
+                    bad.append(f"missing {rel}")
+                    continue
+                actual = hashlib.sha256(z.read(rel)).hexdigest()
+                if actual != digest:
+                    bad.append(f"mismatch {rel}")
+            if bad:
+                for b in bad:
+                    print(f"PAD-PKG-002: {b}", file=sys.stderr)
+                return 2
+            print(f"checksums=ok ({len(expected)})")
+        else:
+            print("checksums=none")
+    return 0
+
+
+def replace_placeholders(text, mapping):
+    for k, v in mapping.items():
+        text = text.replace("{{" + k + "}}", v)
+    return text
+
+
+def cmd_new(args):
+    if not ID_RE.match(args.id) or not (2 <= len(args.id) <= 64):
+        fail("invalid module id (lowercase, dots/dashes/underscores allowed)", 2)
+    if args.type not in ("web", "plugin"):
+        fail("type must be web or plugin", 2)
+    name = args.name or args.id
+    dest = Path(args.dir).resolve() if args.dir else (Path.cwd() / args.id).resolve()
+    if dest.exists() and any(dest.iterdir()):
+        fail(f"destination exists and is not empty: {dest}", 2)
+    template = TEMPLATES / ("web-module" if args.type == "web" else "plugin-module")
+    mapping = {"ID": args.id, "NAME": name}
+    if args.type == "plugin":
+        pkg = args.package or ("local.plugin." + re.sub(r"[^a-zA-Z0-9_]", "_", args.id))
+        if not PKG_RE.match(pkg):
+            fail("invalid --package (expected Java package like local.plugin.demo)", 2)
+        mapping["PACKAGE"] = pkg
+    shutil.copytree(template, dest)
+    # Substitute placeholders in text files.
+    for p in sorted(dest.rglob("*")):
+        if p.is_file() and p.suffix in (".json", ".html", ".md", ".java", ".xml", ".aidl", ".sh"):
+            try:
+                txt = p.read_text(encoding="utf-8")
+            except UnicodeDecodeError:
+                continue
+            new_txt = replace_placeholders(txt, mapping)
+            if new_txt != txt:
+                p.write_text(new_txt, encoding="utf-8")
+    if args.type == "plugin":
+        # Move Java skeleton to package directory.
+        src_java = dest / "src/main/java/com/paddesk/plugin/template/PluginService.java"
+        pkg_path = Path(*mapping["PACKAGE"].split("."))
+        dst_java = dest / "src/main/java" / pkg_path / "PluginService.java"
+        if src_java.is_file():
+            dst_java.parent.mkdir(parents=True, exist_ok=True)
+            shutil.move(str(src_java), str(dst_java))
+            for d in sorted((dest / "src/main/java").rglob("*"), reverse=True):
+                if d.is_dir() and not any(d.iterdir()):
+                    d.rmdir()
+    if (dest / "build.sh").is_file():
+        os.chmod(dest / "build.sh", 0o755)
+    print(f"created: {dest}")
+    return 0
+
+
+def main():
+    ap = argparse.ArgumentParser(prog="paddesk-tool", description="PadDesk host-side module/plugin toolchain")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+
+    p = sub.add_parser("env", help="show host toolchain paths")
+    p.set_defaults(func=cmd_env)
+
+    p = sub.add_parser("new", help="create module/plugin from template")
+    p.add_argument("id")
+    p.add_argument("--type", required=True, choices=["web", "plugin"])
+    p.add_argument("--name")
+    p.add_argument("--package")
+    p.add_argument("--dir")
+    p.set_defaults(func=cmd_new)
+
+    p = sub.add_parser("validate", help="validate module directory manifest")
+    p.add_argument("dir")
+    p.set_defaults(func=cmd_validate)
+
+    p = sub.add_parser("pack", help="pack module directory into .pdpkg")
+    p.add_argument("dir")
+    p.add_argument("-o", "--output")
+    p.set_defaults(func=cmd_pack)
+
+    p = sub.add_parser("inspect", help="inspect .pdpkg and verify checksums")
+    p.add_argument("file")
+    p.set_defaults(func=cmd_inspect)
+
+    args = ap.parse_args()
+    sys.exit(args.func(args))
+
+
+if __name__ == "__main__":
+    main()

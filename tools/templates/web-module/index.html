@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{{NAME}}</title>
+<style>
+  body { margin: 0; padding: 24px; background: #101418; color: #e6edf3; font-family: sans-serif; }
+  h1 { font-size: 24px; margin: 0 0 8px; }
+  p { color: #9fb0c3; }
+  button { margin-right: 8px; padding: 10px 16px; font-size: 15px; border-radius: 10px; border: 1px solid #3a4756; background: #1d2733; color: #e6edf3; }
+  pre { margin-top: 16px; padding: 12px; background: #0b0f13; border: 1px solid #26303a; border-radius: 10px; white-space: pre-wrap; }
+</style>
+</head>
+<body>
+  <h1>{{NAME}}</h1>
+  <p>模块 ID：<code>{{ID}}</code></p>
+  <button id="info">PadDesk.info()</button>
+  <button id="home">返回框架</button>
+  <pre id="out">等待操作…</pre>
+<script>
+  var out = document.getElementById('out');
+  document.getElementById('info').onclick = function () {
+    if (!window.PadDesk) { out.textContent = 'PadDesk Bridge 未注入'; return; }
+    PadDesk.info().then(function (r) { out.textContent = JSON.stringify(r, null, 2); },
+                        function (e) { out.textContent = JSON.stringify(e, null, 2); });
+  };
+  document.getElementById('home').onclick = function () {
+    if (window.PadDesk) PadDesk.home();
+  };
+</script>
+</body>
+</html>

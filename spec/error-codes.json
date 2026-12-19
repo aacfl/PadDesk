@@ -1,0 +1,93 @@
+{
+  "version": 1,
+  "description": "PadDesk 标准错误码表。所有框架、模块、插件、网络接口返回统一结构 { code, message, retryable, details? }。",
+  "domains": {
+    "PAD-MOD": "模块与清单",
+    "PAD-PKG": "包校验/安装/更新",
+    "PAD-PRM": "权限与授权",
+    "PAD-CAP": "能力与插件",
+    "PAD-NET": "网络/局域网/配对",
+    "PAD-DSP": "显示/副屏",
+    "PAD-INP": "输入/无障碍",
+    "PAD-MED": "媒体/音视频",
+    "PAD-SEN": "传感器/环境光",
+    "PAD-STO": "存储/配额",
+    "PAD-SYS": "系统/后台/开机",
+    "PAD-RUN": "运行时/崩溃/恢复"
+  },
+  "codes": [
+    { "code": "PAD-MOD-001", "retryable": false, "message": "模块清单缺失或不是合法 JSON" },
+    { "code": "PAD-MOD-002", "retryable": false, "message": "模块清单字段不符合 Schema" },
+    { "code": "PAD-MOD-003", "retryable": false, "message": "模块版本或 schemaVersion 不受当前框架支持" },
+    { "code": "PAD-MOD-004", "retryable": false, "message": "模块入口文件或依赖包不存在" },
+    { "code": "PAD-MOD-005", "retryable": true, "message": "模块启动失败" },
+    { "code": "PAD-MOD-006", "retryable": true, "message": "模块崩溃或运行超时" },
+    { "code": "PAD-MOD-007", "retryable": false, "message": "模块依赖缺失或被禁用" },
+    { "code": "PAD-MOD-008", "retryable": false, "message": "模块与其他模块冲突" },
+    { "code": "PAD-MOD-009", "retryable": false, "message": "模块类型暂不支持" },
+
+    { "code": "PAD-PKG-001", "retryable": false, "message": "模块包结构非法" },
+    { "code": "PAD-PKG-002", "retryable": false, "message": "文件哈希校验失败" },
+    { "code": "PAD-PKG-003", "retryable": false, "message": "签名校验失败或发布者不受信任" },
+    { "code": "PAD-PKG-004", "retryable": true, "message": "安装失败，可重试" },
+    { "code": "PAD-PKG-005", "retryable": false, "message": "版本降级/回滚不被允许" },
+
+    { "code": "PAD-PRM-001", "retryable": false, "message": "权限未授予" },
+    { "code": "PAD-PRM-002", "retryable": true, "message": "用户尚未确认权限" },
+    { "code": "PAD-PRM-003", "retryable": false, "message": "权限已被撤销或过期" },
+    { "code": "PAD-PRM-004", "retryable": false, "message": "权限 ID 未定义" },
+
+    { "code": "PAD-CAP-001", "retryable": false, "message": "能力不存在" },
+    { "code": "PAD-CAP-002", "retryable": false, "message": "能力版本不兼容" },
+    { "code": "PAD-CAP-003", "retryable": true, "message": "能力提供者未启动或不可用" },
+    { "code": "PAD-CAP-004", "retryable": true, "message": "能力调用超时或已取消" },
+    { "code": "PAD-CAP-005", "retryable": false, "message": "插件服务绑定失败" },
+
+    { "code": "PAD-NET-001", "retryable": true, "message": "网络不可用" },
+    { "code": "PAD-NET-002", "retryable": true, "message": "对端未连接或已断开" },
+    { "code": "PAD-NET-003", "retryable": false, "message": "配对失败/认证令牌无效" },
+    { "code": "PAD-NET-004", "retryable": false, "message": "协议版本不兼容" },
+    { "code": "PAD-NET-005", "retryable": true, "message": "流通道拥塞或背压超限" },
+    { "code": "PAD-NET-006", "retryable": false, "message": "目标地址/端口不在白名单" },
+    { "code": "PAD-NET-007", "retryable": true, "message": "配对窗口已过期或已取消" },
+    { "code": "PAD-NET-008", "retryable": false, "message": "配对尝试次数过多，已暂时锁定" },
+    { "code": "PAD-NET-009", "retryable": false, "message": "对端信任已被撤销" },
+
+    { "code": "PAD-DSP-001", "retryable": false, "message": "用户未授权屏幕捕获" },
+    { "code": "PAD-DSP-002", "retryable": true, "message": "显示表面不可用或已关闭" },
+    { "code": "PAD-DSP-003", "retryable": false, "message": "显示参数不受支持" },
+    { "code": "PAD-DSP-004", "retryable": true, "message": "显示会话资源不足，已降级" },
+    { "code": "PAD-DSP-005", "retryable": false, "message": "亮度控制不可用" },
+    { "code": "PAD-DSP-006", "retryable": false, "message": "设备不支持自动亮度或缺少环境光传感器" },
+    { "code": "PAD-DSP-007", "retryable": true, "message": "缺少系统设置写入授权（WRITE_SETTINGS）" },
+
+    { "code": "PAD-INP-001", "retryable": false, "message": "无障碍服务未启用" },
+    { "code": "PAD-INP-002", "retryable": false, "message": "输入注入未获会话授权" },
+    { "code": "PAD-INP-003", "retryable": false, "message": "输入事件格式或坐标非法" },
+
+    { "code": "PAD-MED-001", "retryable": false, "message": "媒体权限未授予" },
+    { "code": "PAD-MED-002", "retryable": true, "message": "媒体资源忙" },
+    { "code": "PAD-MED-003", "retryable": false, "message": "编解码格式不支持" },
+    { "code": "PAD-MED-004", "retryable": false, "message": "摄像头不可用或不存在" },
+    { "code": "PAD-MED-005", "retryable": false, "message": "麦克风不可用或不存在" },
+    { "code": "PAD-MED-006", "retryable": false, "message": "需要前台或活动模块会话才能使用" },
+    { "code": "PAD-MED-007", "retryable": true, "message": "媒体硬件或系统错误" },
+
+    { "code": "PAD-SEN-001", "retryable": false, "message": "传感器不存在或不可用" },
+    { "code": "PAD-SEN-002", "retryable": false, "message": "传感器类型、采样率或参数不受支持" },
+    { "code": "PAD-SEN-003", "retryable": false, "message": "传感器订阅超限或后台订阅被拒绝" },
+
+    { "code": "PAD-STO-001", "retryable": true, "message": "存储不可用或权限丢失" },
+    { "code": "PAD-STO-002", "retryable": false, "message": "模块存储配额超限" },
+    { "code": "PAD-STO-003", "retryable": true, "message": "写入中断，已保留旧数据" },
+
+    { "code": "PAD-SYS-001", "retryable": false, "message": "缺少所需系统权限" },
+    { "code": "PAD-SYS-002", "retryable": true, "message": "后台服务被系统限制" },
+    { "code": "PAD-SYS-003", "retryable": false, "message": "不支持的系统版本或设备能力" },
+
+    { "code": "PAD-RUN-001", "retryable": true, "message": "渲染进程崩溃，正在恢复" },
+    { "code": "PAD-RUN-002", "retryable": false, "message": "框架进入安全模式" },
+    { "code": "PAD-RUN-003", "retryable": true, "message": "服务心跳超时" },
+    { "code": "PAD-RUN-004", "retryable": false, "message": "内部错误" }
+  ]
+}

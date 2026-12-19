@@ -1,0 +1,247 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <title>Macro Deck 面板</title>
+  <style>
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #0d1117;
+      color: #e6edf3;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans SC", sans-serif;
+    }
+    #deck-frame {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      border: 0;
+      background: #121212;
+      display: none;
+    }
+    #deck-frame.on { display: block; }
+    .settings {
+      position: absolute;
+      inset: 0;
+      z-index: 10;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      background: #0d1117;
+    }
+    .settings.hidden { display: none; }
+    .settings.overlay { background: rgba(6, 10, 16, 0.72); }
+    .card {
+      width: min(92vw, 620px);
+      padding: 28px;
+      border-radius: 22px;
+      border: 1px solid rgba(120, 160, 255, 0.22);
+      background: rgba(18, 25, 38, 0.96);
+      box-shadow: 0 14px 40px rgba(0, 0, 0, 0.45);
+    }
+    h1 { margin: 0 0 6px; font-size: 24px; }
+    .sub {
+      margin: 0 0 22px;
+      color: #8fa3bd;
+      font-size: 14px;
+      line-height: 1.6;
+    }
+    label {
+      display: block;
+      margin-bottom: 8px;
+      color: #a9bdd8;
+      font-size: 13px;
+      letter-spacing: 0.04em;
+    }
+    input {
+      width: 100%;
+      padding: 13px 14px;
+      font-size: 16px;
+      color: #e6edf3;
+      background: #0a0f17;
+      border: 1px solid #2c3b52;
+      border-radius: 12px;
+      outline: none;
+    }
+    input:focus { border-color: #5b8def; }
+    .row { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
+    button {
+      padding: 12px 20px;
+      font-size: 15px;
+      border-radius: 12px;
+      border: 1px solid #33465f;
+      background: #1a2536;
+      color: #e6edf3;
+      cursor: pointer;
+    }
+    button.primary { border-color: #5b8def; background: #2f5fd0; font-weight: 600; }
+    button:active { opacity: 0.85; }
+    .hint { margin-top: 16px; color: #7d90aa; font-size: 12px; line-height: 1.7; }
+    .status { margin-top: 14px; min-height: 20px; color: #ffd479; font-size: 13px; }
+    .status.err { color: #ff8f8f; }
+    .gear {
+      position: fixed;
+      right: 12px;
+      bottom: 10px;
+      z-index: 8;
+      width: 34px;
+      height: 34px;
+      padding: 0;
+      border-radius: 50%;
+      border: 1px solid rgba(140, 170, 220, 0.35);
+      background: rgba(15, 22, 34, 0.55);
+      color: #b9cbe4;
+      font-size: 16px;
+      line-height: 1;
+      opacity: 0.45;
+      display: none;
+    }
+    .gear.on { display: block; }
+    .gear:active { opacity: 1; }
+  </style>
+</head>
+<body>
+  <iframe id="deck-frame" allow="clipboard-read; clipboard-write; fullscreen" title="Macro Deck"></iframe>
+  <button id="gear" class="gear" type="button" title="设置地址">⚙</button>
+  <div id="settings" class="settings">
+    <div class="card">
+      <h1>Macro Deck 面板</h1>
+      <p class="sub">填写电脑端 Macro Deck 3 的地址，进入后输入电脑上显示的 6 位配对码即可使用。电脑端插件、图标与配置保持不变。</p>
+      <label for="host">电脑端地址</label>
+      <input id="host" type="url" inputmode="url" autocomplete="off" placeholder="http://192.168.1.158:8193">
+      <div class="row">
+        <button id="go" class="primary" type="button">进入面板</button>
+        <button id="cancel" type="button" style="display:none">取消</button>
+      </div>
+      <div id="status" class="status"></div>
+      <div class="hint">默认端口 8193。配对码在电脑端 Macro Deck 右上角网络面板中查看，15 分钟内有效。返回框架请点顶部“返回框架”，右下角小齿轮可修改地址。</div>
+    </div>
+  </div>
+<script>
+(function () {
+  var DEFAULT_HOST = "http://192.168.1.158:8193";
+  var input = document.getElementById("host");
+  var statusEl = document.getElementById("status");
+  var frame = document.getElementById("deck-frame");
+  var settings = document.getElementById("settings");
+  var gear = document.getElementById("gear");
+  var cancelBtn = document.getElementById("cancel");
+  var savedHost = "";
+
+  function setStatus(msg, isErr) {
+    statusEl.textContent = msg || "";
+    statusEl.className = "status" + (isErr ? " err" : "");
+  }
+
+  function normalizeHost(v) {
+    v = String(v || "").trim();
+    if (!v) return "";
+    if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(v)) v = "http://" + v;
+    v = v.replace(/\/+$/, "");
+    try {
+      var u = new URL(v);
+      if (u.protocol !== "http:" && u.protocol !== "https:") return "";
+      return u.origin + (u.pathname && u.pathname !== "/" ? u.pathname.replace(/\/+$/, "") : "");
+    } catch (e) {
+      return "";
+    }
+  }
+
+  function requireBridge() {
+    if (!window.PadDesk) {
+      setStatus("PadDesk Bridge 未注入，请从 PadDesk 框架中打开本模块。", true);
+      return false;
+    }
+    return true;
+  }
+
+  function showSettings(overlay) {
+    settings.classList.remove("hidden");
+    settings.classList.toggle("overlay", !!overlay);
+    cancelBtn.style.display = overlay ? "inline-block" : "none";
+  }
+
+  function hideSettings() {
+    settings.classList.add("hidden");
+    settings.classList.remove("overlay");
+  }
+
+  async function openProxy(host) {
+    try {
+      var r = await PadDesk.capability.invoke("network.webproxy.open", { url: host });
+      if (r && r.url) return r.url;
+      setStatus("代理未返回地址", true);
+      return "";
+    } catch (e) {
+      if (e && e.code === "PAD-PRM-001") {
+        setStatus("需要允许“局域网访问”权限才能连接电脑端 Macro Deck。", true);
+      } else {
+        setStatus("连接失败：" + (e && e.message ? e.message : e), true);
+      }
+      return "";
+    }
+  }
+
+  function mountDeck(host, proxyUrl) {
+    savedHost = host;
+    hideSettings();
+    gear.classList.add("on");
+    frame.classList.add("on");
+    if (frame.src !== proxyUrl) frame.src = proxyUrl;
+  }
+
+  async function enter() {
+    if (!requireBridge()) return;
+    var host = normalizeHost(input.value);
+    if (!host) { setStatus("地址格式不正确，例如 http://192.168.1.158:8193", true); return; }
+    input.value = host;
+    setStatus("正在连接 " + host + " …");
+    var proxyUrl = await openProxy(host);
+    if (!proxyUrl) return;
+    try {
+      await PadDesk.config.set("host", host);
+    } catch (e) {
+      setStatus("保存地址失败：" + (e && e.message ? e.message : e), true);
+      return;
+    }
+    mountDeck(host, proxyUrl);
+  }
+
+  document.getElementById("go").addEventListener("click", enter);
+  cancelBtn.addEventListener("click", function () {
+    if (savedHost) { input.value = savedHost; hideSettings(); }
+  });
+  gear.addEventListener("click", function () {
+    input.value = savedHost || DEFAULT_HOST;
+    setStatus("");
+    showSettings(true);
+  });
+
+  (async function init() {
+    input.value = DEFAULT_HOST;
+    if (!requireBridge()) return;
+    var saved = "";
+    try {
+      var r = await PadDesk.config.get("host");
+      saved = r && r.value ? String(r.value) : "";
+    } catch (e) {}
+    saved = normalizeHost(saved);
+    if (!saved) { showSettings(false); return; }
+    input.value = saved;
+    var proxyUrl = await openProxy(saved);
+    if (proxyUrl) {
+      mountDeck(saved, proxyUrl);
+    } else {
+      showSettings(false);
+    }
+  })();
+})();
+</script>
+</body>
+</html>

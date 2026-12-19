@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "id": "{{ID}}",
+  "name": "{{NAME}}",
+  "version": "1.0.0",
+  "type": "web",
+  "description": "由 PadDesk 模板创建的网页模块",
+  "entry": "index.html",
+  "icon": "WEB",
+  "accent": "#4dd0e1",
+  "order": 100,
+  "permissions": ["core.ui.window"],
+  "requires": []
+}

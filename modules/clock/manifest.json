@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "id": "clock",
+  "name": "桌面时钟",
+  "version": "1.0.0",
+  "description": "全屏时钟、日期与动态氛围背景，适合桌面摆件常亮显示",
+  "type": "web",
+  "entry": "index.html",
+  "icon": "CLK",
+  "accent": "#4dd0e1",
+  "order": 10,
+  "permissions": ["core.ui.window"],
+  "ui": {
+    "defaultMode": "fullscreen",
+    "orientation": "any"
+  }
+}

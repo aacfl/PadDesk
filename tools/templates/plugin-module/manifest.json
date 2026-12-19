@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "id": "{{ID}}",
+  "name": "{{NAME}}",
+  "version": "1.0.0",
+  "type": "plugin",
+  "description": "由 PadDesk 模板创建的原生插件",
+  "package": "{{PACKAGE}}",
+  "provider": {
+    "authority": "{{PACKAGE}}.provider",
+    "service": "{{PACKAGE}}.PluginService",
+    "interfaceVersion": "1.0.0",
+    "capabilities": [
+      { "id": "example.echo", "version": "1.0.0" }
+    ]
+  },
+  "provides": [
+    { "id": "example.echo", "version": "1.0.0" }
+  ],
+  "permissions": [],
+  "minFramework": "0.4.0",
+  "minApiLevel": 1
+}

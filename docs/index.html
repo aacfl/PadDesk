@@ -1,0 +1,415 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PadDesk · 旧平板模块化能力宿主框架</title>
+<style>
+  :root {
+    --bg: #0b1020;
+    --bg2: #111a33;
+    --card: rgba(255, 255, 255, .045);
+    --line: rgba(255, 255, 255, .1);
+    --text: #e8eefc;
+    --muted: #9aa8c7;
+    --cyan: #4dd0e1;
+    --blue: #5b8def;
+    --violet: #a78bfa;
+    --green: #34d399;
+    --amber: #fbbf24;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    background: radial-gradient(1200px 700px at 15% -10%, #1b2a5c 0%, transparent 60%),
+                radial-gradient(900px 600px at 100% 0%, #173a4a 0%, transparent 55%),
+                var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+    line-height: 1.7;
+    -webkit-font-smoothing: antialiased;
+  }
+  a { color: var(--cyan); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  .wrap { max-width: 1080px; margin: 0 auto; padding: 0 24px; }
+  header.top {
+    position: sticky; top: 0; z-index: 10;
+    backdrop-filter: blur(12px);
+    background: rgba(11, 16, 32, .78);
+    border-bottom: 1px solid var(--line);
+  }
+  header.top .wrap { display: flex; align-items: center; justify-content: space-between; height: 60px; gap: 16px; }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; letter-spacing: .3px; }
+  .logo {
+    width: 28px; height: 28px; border-radius: 8px;
+    background: linear-gradient(135deg, var(--cyan), var(--blue));
+    display: grid; place-items: center; color: #06101f; font-weight: 900; font-size: 14px;
+  }
+  nav { display: flex; gap: 18px; flex-wrap: wrap; }
+  nav a { color: var(--muted); font-size: 14px; }
+  nav a:hover { color: var(--text); text-decoration: none; }
+
+  .hero { padding: 84px 0 56px; }
+  .badge {
+    display: inline-flex; align-items: center; gap: 8px;
+    padding: 5px 12px; border: 1px solid var(--line); border-radius: 999px;
+    background: var(--card); color: var(--muted); font-size: 13px;
+  }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--green); box-shadow: 0 0 12px var(--green); }
+  h1 {
+    font-size: clamp(34px, 6vw, 58px); line-height: 1.15; margin: 20px 0 16px;
+    letter-spacing: -1px;
+    background: linear-gradient(120deg, #fff 20%, var(--cyan) 60%, var(--blue) 100%);
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+  }
+  .lead { font-size: 18px; color: var(--muted); max-width: 780px; margin: 0 0 28px; }
+  .hero-actions { display: flex; gap: 12px; flex-wrap: wrap; }
+  .btn {
+    display: inline-flex; align-items: center; gap: 8px;
+    padding: 10px 18px; border-radius: 10px; font-weight: 600; font-size: 14px;
+    border: 1px solid var(--line); color: var(--text); background: var(--card);
+  }
+  .btn:hover { text-decoration: none; border-color: var(--cyan); }
+  .btn.primary { background: linear-gradient(135deg, var(--cyan), var(--blue)); color: #06101f; border-color: transparent; }
+
+  .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-top: 42px; }
+  .stat {
+    background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 18px 16px;
+  }
+  .stat b { display: block; font-size: 28px; line-height: 1.2; color: #fff; }
+  .stat span { font-size: 13px; color: var(--muted); }
+
+  section { padding: 48px 0; border-top: 1px solid var(--line); }
+  h2 { font-size: 26px; margin: 0 0 8px; letter-spacing: -.3px; }
+  .sub { color: var(--muted); margin: 0 0 24px; }
+  .grid { display: grid; gap: 14px; }
+  .g2 { grid-template-columns: repeat(2, 1fr); }
+  .g3 { grid-template-columns: repeat(3, 1fr); }
+  .card {
+    background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 18px 20px;
+  }
+  .card h3 { margin: 0 0 8px; font-size: 16px; }
+  .card p { margin: 0; color: var(--muted); font-size: 14px; }
+  .card ul { margin: 8px 0 0; padding-left: 18px; color: var(--muted); font-size: 14px; }
+  .card li { margin: 4px 0; }
+  .tag {
+    display: inline-block; padding: 2px 8px; border-radius: 6px; font-size: 12px;
+    border: 1px solid var(--line); color: var(--muted); margin-right: 6px;
+  }
+  .tag.ok { color: var(--green); border-color: rgba(52, 211, 153, .4); }
+  .tag.part { color: var(--amber); border-color: rgba(251, 191, 36, .4); }
+  .tag.plan { color: var(--muted); }
+
+  .arch {
+    background: #0a1226; border: 1px solid var(--line); border-radius: 16px; padding: 22px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 13px; overflow-x: auto; white-space: pre; color: #cfe3ff;
+  }
+  .layers { display: grid; gap: 12px; }
+  .layer {
+    border: 1px solid var(--line); border-radius: 12px; padding: 14px 18px;
+    background: linear-gradient(90deg, rgba(77, 208, 225, .08), rgba(91, 141, 239, .05));
+  }
+  .layer b { display: block; margin-bottom: 4px; }
+  .layer span { color: var(--muted); font-size: 14px; }
+  .arrow { text-align: center; color: var(--muted); font-size: 13px; }
+
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th, td { text-align: left; padding: 11px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 13px; }
+  td:first-child { white-space: nowrap; font-weight: 600; }
+
+  .timeline { display: grid; gap: 10px; }
+  .step { display: grid; grid-template-columns: 76px 1fr auto; gap: 14px; align-items: center;
+          border: 1px solid var(--line); border-radius: 12px; padding: 12px 16px; background: var(--card); }
+  .step .p { font-family: ui-monospace, monospace; color: var(--cyan); font-weight: 700; }
+  .step .d { font-size: 14px; color: var(--muted); }
+  .step .d b { color: var(--text); display: block; }
+
+  code {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    background: rgba(255, 255, 255, .07); padding: 1px 6px; border-radius: 5px; font-size: .92em;
+  }
+  pre {
+    background: #0a1226; border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px;
+    overflow-x: auto; font-size: 13px; color: #cfe3ff;
+  }
+  footer { padding: 36px 0 60px; color: var(--muted); font-size: 13px; border-top: 1px solid var(--line); }
+
+  @media (max-width: 860px) {
+    .stats, .g3 { grid-template-columns: repeat(2, 1fr); }
+    .g2 { grid-template-columns: 1fr; }
+    nav { display: none; }
+  }
+  @media (max-width: 520px) {
+    .stats, .g3 { grid-template-columns: 1fr; }
+    .step { grid-template-columns: 60px 1fr; }
+    .step .s { grid-column: 2; }
+  }
+  @media print {
+    body { background: #fff; color: #111; }
+    header.top { display: none; }
+    .card, .stat, .step, .layer { border-color: #ccc; background: #fff; }
+    .sub, .lead, .card p, .card ul, .step .d { color: #444; }
+    h1 { color: #111; -webkit-text-fill-color: #111; }
+  }
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <div class="brand"><span class="logo">P</span> PadDesk</div>
+    <nav>
+      <a href="#why">设计理念</a>
+      <a href="#arch">架构</a>
+      <a href="#spec">规范体系</a>
+      <a href="#features">核心能力</a>
+      <a href="#security">安全隔离</a>
+      <a href="#roadmap">路线图</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+  <div class="wrap hero">
+    <span class="badge"><span class="dot"></span> 规范基线 v1.1 · 运行时 0.5.0 · 真机验证通过</span>
+    <h1>PadDesk<br>旧平板模块化能力宿主框架</h1>
+    <p class="lead">
+      面向 Android 7.1 旧平板的独立模块框架：框架只负责显示、切换、发现与能力仲裁，
+      每个功能都是可单独安装、修改、删除、替换的模块。契约先行、默认拒绝、隔离优先，
+      为后续副屏、控制栏、局域网设备、语音与媒体能力提供统一接入标准。
+    </p>
+    <div class="hero-actions">
+      <a class="btn primary" href="../" id="repoLink">查看源码仓库</a>
+      <a class="btn" href="#arch">了解框架架构</a>
+      <a class="btn" href="FRAMEWORK_SPEC.md">阅读框架规范</a>
+    </div>
+    <div class="stats">
+      <div class="stat"><b>4 + 3</b><span>正式规范文档 + 机器可校验契约</span></div>
+      <div class="stat"><b>53</b><span>标准权限（默认拒绝，逐项授权）</span></div>
+      <div class="stat"><b>62</b><span>统一错误码，覆盖 12 个域</span></div>
+      <div class="stat"><b>5</b><span>模块类型：web / app / plugin / bridge / theme</span></div>
+    </div>
+  </div>
+
+  <section id="why">
+    <div class="wrap">
+      <h2>设计理念</h2>
+      <p class="sub">不是“一个写死的桌面应用”，而是一个可长期扩展的本地模块宿主与设备能力总线。</p>
+      <div class="grid g3">
+        <div class="card"><h3>核心稳定，能力外置</h3><p>框架核心只负责生命周期、权限、事件、存储、界面宿主与恢复；业务功能全部是模块，新能力不修改核心。</p></div>
+        <div class="card"><h3>契约先行</h3><p>模块清单、权限目录、能力接口、局域网协议、错误码与版本规则先标准化，再实现功能。</p></div>
+        <div class="card"><h3>默认拒绝</h3><p>模块默认没有任何敏感权限；系统能力、局域网、输入、媒体访问必须显式声明并经用户授权。</p></div>
+        <div class="card"><h3>隔离优先</h3><p>网页模块独立来源：随机令牌 + HttpOnly Cookie + CSP + 沙箱 iframe；单模块崩溃不影响框架。</p></div>
+        <div class="card"><h3>本地优先 · 离线可用</h3><p>无网络时框架与本地模块正常工作；局域网能力可选、可关闭，明文兼容模式默认关闭。</p></div>
+        <div class="card"><h3>可独立安装与回滚</h3><p>每个模块、插件、主题都是独立包，拥有独立版本与私有数据，删除文件夹即卸载。</p></div>
+        <div class="card"><h3>资源有边界</h3><p>面向 2GB 内存旧平板：有界内存构建、有界流通道、模块存储配额与降级策略。</p></div>
+        <div class="card"><h3>可诊断</h3><p>统一错误码、审计日志、环形运行日志与诊断页，任何失败都有标准错误码与恢复路径。</p></div>
+        <div class="card"><h3>GeckoView 渲染内核</h3><p>系统 WebView 停留在 72 且不可升级，框架内嵌 GeckoView 131，可渲染现代 HTML/CSS/JS。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="arch">
+    <div class="wrap">
+      <h2>总体架构</h2>
+      <p class="sub">UI Shell、Framework Core、多类型模块与外部设备通过标准契约解耦。</p>
+      <div class="arch">┌──────────────────────────────────────────────────────────────┐
+│                         UI Shell                            │
+│  首页 / 模块容器 / 系统栏 / 权限弹窗 / 诊断页 / 多窗口管理     │
+└───────────────┬──────────────────────────────┬───────────────┘
+                │ JS Bridge / RPC              │ Surface / Intent
+┌───────────────▼──────────────────────────────▼───────────────┐
+│                     Framework Core                          │
+│ 模块管理 | 包校验 | 生命周期 | 权限/能力代理 | 事件总线        │
+│ 配置/状态/文件存储 | 本地服务 | 调度/后台 | 日志/恢复/诊断     │
+│ 显示/输入/媒体/网络/设备会话抽象（接口层，不含具体实现）        │
+└───────┬───────────────────────┬───────────────────────┬──────┘
+        │ AIDL / Binder / Intent │ HTTP/WS (loopback)    │ RPC/Stream (LAN)
+┌───────▼─────────┐   ┌───────────▼─────────┐   ┌─────────▼──────────┐
+│  Native Plugins │   │    Web Modules      │   │  Bridge Modules    │
+│ (独立 APK 插件) │   │ (隔离本地网页模块)   │   │ (局域网/远端适配)   │
+│ 输入/录屏/媒体   │   │ 时钟/面板/控制栏     │   │ 副屏/Deck/远程设备  │
+└─────────────────┘   └─────────────────────┘   └────────────────────┘
+        │
+┌───────▼──────────────────────────────────────────────────────┐
+│  External Apps / Remote Peers (PC、手机、其他平板、局域网设备)  │
+└──────────────────────────────────────────────────────────────┘</div>
+
+      <div class="grid g2" style="margin-top:18px">
+        <div class="card">
+          <h3>进程模型</h3>
+          <ul>
+            <li><b>主进程</b>：UI Shell、Framework Core、本地回环服务</li>
+            <li><b>Gecko 渲染进程</b>：网页模块与 Shell，独立来源与沙箱</li>
+            <li><b>插件进程</b>：独立 APK，通过 AIDL/Binder 通信</li>
+            <li><b>外部应用进程</b>：app 模块经标准 Intent 交互</li>
+            <li><b>远端设备</b>：经局域网协议连接，按 Peer 管理</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h3>模块类型</h3>
+          <ul>
+            <li><code>web</code>：隔离来源本地网页模块（可用）</li>
+            <li><code>app</code>：启动外部 Android 应用（可用）</li>
+            <li><code>plugin</code>：原生能力插件 APK，AIDL 注册能力（基础可用）</li>
+            <li><code>bridge</code>：局域网/远端设备适配（规范已定义）</li>
+            <li><code>theme</code>：外观主题包（规范已定义）</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="spec">
+    <div class="wrap">
+      <h2>规范体系（正式基线 v1.1）</h2>
+      <p class="sub">规范先行：所有后续功能按统一契约接入，不把临时逻辑写进框架核心。</p>
+      <table>
+        <thead><tr><th>文档 / 契约</th><th>内容</th></tr></thead>
+        <tbody>
+          <tr><td><a href="FRAMEWORK_SPEC.md">FRAMEWORK_SPEC.md</a></td><td>框架总规范：设计原则、分层架构、模块体系与生命周期、权限与能力模型、核心服务契约、JS Bridge、插件 ABI、LAN 协议、设备服务、存储、安全、恢复、版本兼容、验收标准、扩展规则、实施路线</td></tr>
+          <tr><td><a href="LAN_PROTOCOL.md">LAN_PROTOCOL.md</a></td><td>局域网协议 v1：UDP/NSD 发现、设备身份与密钥、PIN 配对状态机、信任存储、两轮会话认证、消息信封与 RPC、流通道、权限映射、错误码</td></tr>
+          <tr><td><a href="DEVICE_SERVICES.md">DEVICE_SERVICES.md</a></td><td>摄像头、麦克风、屏幕亮度/自动亮度、传感器（加速度/陀螺仪/环境光等）标准调用规范</td></tr>
+          <tr><td><a href="PLUGIN_SDK.md">PLUGIN_SDK.md</a></td><td>插件 ABI、AIDL 契约、<code>.pdpkg</code> 包格式、本机开发/打包/签名流程</td></tr>
+          <tr><td><code>spec/manifest.schema.json</code></td><td>模块清单 <code>manifest.json</code> v1 的机器可校验 Schema</td></tr>
+          <tr><td><code>spec/permissions.json</code></td><td>53 项标准权限目录与风险等级</td></tr>
+          <tr><td><code>spec/error-codes.json</code></td><td>12 个域共 62 个统一错误码</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section id="features">
+    <div class="wrap">
+      <h2>核心能力与实现进度</h2>
+      <p class="sub">22 个 Java 核心类（约 8000 行）+ 内置 Web Shell（约 1700 行），在 XP22A 真机验证。</p>
+      <div class="grid g2">
+        <div class="card">
+          <h3>核心加固 <span class="tag ok">P1 已完成</span></h3>
+          <ul>
+            <li>清单校验与版本兼容（minFramework / minApiLevel / schemaVersion）</li>
+            <li>每模块独立来源：随机令牌 + HttpOnly Cookie + CSP + 沙箱 iframe</li>
+            <li>JS Bridge：info / config / capability / home / on / off / stream.read</li>
+            <li>权限默认拒绝、授权弹窗与持久化</li>
+            <li>模块私有原子配置存储、环形日志、审计日志、诊断页</li>
+            <li>GeckoView 会话崩溃自动恢复、沉浸式全屏、开机自启</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h3>插件体系 <span class="tag part">P2 基础完成</span></h3>
+          <ul>
+            <li>扫描插件 APK 并校验 <code>assets/paddesk/manifest.json</code></li>
+            <li>首次发现时框架内授权确认（框架权限 / 系统权限 / 提供能力）</li>
+            <li>AIDL <code>IPadDeskPlugin</code> 绑定与能力调用（example.echo 真机验证）</li>
+            <li>撤销授权、跳转系统权限设置、插件死亡记录</li>
+            <li>权限/能力/插件审计日志与“插件管理”页</li>
+            <li>独立前台服务与插件崩溃重绑待补</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h3>局域网运行时 <span class="tag ok">P3 已完成</span></h3>
+          <ul>
+            <li>UDP 45892 广播 + mDNS/NSD（<code>_paddesk._tcp.</code>）发现</li>
+            <li>TLS 1.2 控制通道，ECDSA P-256 自签证书 + 公钥指纹固定</li>
+            <li>PIN 配对与框架内确认：120 秒窗口、5 次失败锁定、认证退避</li>
+            <li>两轮 hello/welcome 会话认证、心跳与退避重连</li>
+            <li>RPC 幂等缓存与限流；24 字节帧头流通道与 pause/resume 背压</li>
+            <li>信任存储与私有 secrets 分离，明文兼容模式默认关闭</li>
+            <li>真机验证配对/重配/撤销、RPC、流背压、主动配对 mock-host（11/11）</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h3>设备能力 <span class="tag part">P4 部分完成</span></h3>
+          <ul>
+            <li>SensorService：可用性查询、订阅/退订、单次读取（缺失返回 PAD-SEN-001）</li>
+            <li>DisplayService：窗口/系统/自动亮度、MediaProjection 录屏 JPEG 帧流</li>
+            <li>MediaService：麦克风 PCM、摄像头预览与拍照、播放、录音、编码器查询</li>
+            <li>占用冲突返回 PAD-MED-002，首次使用引导系统权限</li>
+            <li>事件总线与有界字节流通道；前台活动通知</li>
+            <li>无障碍输入注入与硬件能力插件化待实现</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h3>本机工具链 <span class="tag part">P5 部分完成</span></h3>
+          <ul>
+            <li><code>paddesk-tool</code>：env / new / validate / pack / inspect</li>
+            <li>网页模块与插件模板（含 AIDL 与 Java 骨架）</li>
+            <li>有界内存、低优先级、不依赖 Gradle 的手动构建脚本</li>
+            <li><code>lan-test-peer.py</code>：发现/配对/会话/RPC/流背压/mock-host 测试对端</li>
+            <li>自动化测试与离线依赖仓库待完善</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h3>示例模块 <span class="tag ok">可运行</span></h3>
+          <ul>
+            <li><code>clock</code>：全屏时钟与日期（web）</li>
+            <li><code>chat</code>：启动外部 Chatbox 应用（app）</li>
+            <li><code>macrodeck</code>：连接 Macro Deck 3 网页客户端，把平板变成可编程宏键盘面板（web）</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="security">
+    <div class="wrap">
+      <h2>安全与隔离模型</h2>
+      <p class="sub">默认拒绝、最小权限、来源隔离、存储隔离、审计可追溯。</p>
+      <div class="grid g3">
+        <div class="card"><h3>权限默认拒绝</h3><p>53 项权限按 <code>core.&lt;category&gt;.&lt;action&gt;</code> 命名并标注风险等级，敏感权限逐项弹窗确认。</p></div>
+        <div class="card"><h3>来源隔离</h3><p>网页模块独立本地来源加载，随机令牌 + HttpOnly Cookie 鉴权，CSP 响应头与沙箱 iframe。</p></div>
+        <div class="card"><h3>存储隔离</h3><p>模块只能读写自己的 config/state；框架数据与模块数据分离，token 不进入共享存储。</p></div>
+        <div class="card"><h3>网络最小权限</h3><p>manifest 显式声明 localhost/lan/internet、主机、端口与协议；未配对设备无任何 RPC 权限。</p></div>
+        <div class="card"><h3>配对与认证</h3><p>PIN 配对必须用户确认；TLS 1.2 指纹固定；长期 token 可撤销，日志仅保留哈希前缀。</p></div>
+        <div class="card"><h3>审计可追溯</h3><p>配对/撤销/敏感能力调用/插件事件写入私有审计日志，诊断导出只含摘要。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="roadmap">
+    <div class="wrap">
+      <h2>分阶段实施路线</h2>
+      <p class="sub">当前 0.5.0：P0–P1 完成，P2 基础、P3 局域网运行时、P4 部分运行时完成。</p>
+      <div class="timeline">
+        <div class="step"><span class="p">P0</span><span class="d"><b>规范基线</b>总规范 + 清单 Schema + 权限/错误码表 + LAN/设备/插件详细规范</span><span class="tag ok">已完成</span></div>
+        <div class="step"><span class="p">P1</span><span class="d"><b>核心加固</b>清单校验、来源隔离、Bridge 令牌、权限管理、存储、日志诊断、崩溃恢复</span><span class="tag ok">已完成</span></div>
+        <div class="step"><span class="p">P2</span><span class="d"><b>插件体系</b>插件发现/绑定、AIDL 接口、能力注册、前台服务、权限审计</span><span class="tag part">基础完成</span></div>
+        <div class="step"><span class="p">P3</span><span class="d"><b>网络与设备</b>发现/配对/TLS/会话/RPC/流通道/重连；副屏与控制栏业务插件</span><span class="tag ok">运行时完成</span></div>
+        <div class="step"><span class="p">P4</span><span class="d"><b>显示 / 输入 / 媒体</b>传感器、亮度、录屏、音视频流；无障碍输入注入与插件化</span><span class="tag part">部分完成</span></div>
+        <div class="step"><span class="p">P5</span><span class="d"><b>工具链</b>打包校验 CLI、模板、SDK；自动化测试、发布签名、离线依赖仓库</span><span class="tag part">部分完成</span></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="start">
+    <div class="wrap">
+      <h2>快速开始</h2>
+      <p class="sub">克隆仓库后，按 README 完成构建、安装与模块开发。</p>
+      <pre># 构建框架 APK（有界内存、无 Gradle）
+sh build-manual.sh
+# 产物：build-manual/PadDesk-debug.apk
+
+# 安装到平板并部署示例模块
+adb install -r build-manual/PadDesk-debug.apk
+adb shell mkdir -p /sdcard/PadDesk/modules
+adb push modules/clock /sdcard/PadDesk/modules/
+adb push modules/macrodeck /sdcard/PadDesk/modules/
+
+# 本机模块工具链
+tools/paddesk-tool env
+tools/paddesk-tool new local.myweb --type web --name "我的网页模块" --dir ~/pad-work/local.myweb
+tools/paddesk-tool validate ~/pad-work/local.myweb
+tools/paddesk-tool pack ~/pad-work/local.myweb</pre>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    PadDesk · 旧平板模块化能力宿主框架 · MIT License · 目标设备 希沃 XP22A（Android 7.1.2 / 2GB RAM）
+  </div>
+</footer>
+</body>
+</html>

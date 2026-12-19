@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <title>桌面时钟</title>
+  <style>
+    :root {
+      --ink: #f2f7ff;
+      --muted: rgba(220, 235, 255, 0.62);
+      --line: rgba(160, 210, 255, 0.18);
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      height: 100%;
+      overflow: hidden;
+      background: #060912;
+      color: var(--ink);
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans SC", sans-serif;
+    }
+    body {
+      position: relative;
+      display: grid;
+      place-items: center;
+    }
+    .orb {
+      position: absolute;
+      border-radius: 50%;
+      opacity: 0.6;
+      pointer-events: none;
+    }
+    .orb-a { width: 78vmin; height: 78vmin; left: -22vmin; top: -24vmin; background: radial-gradient(circle, rgba(19, 107, 122, 0.9) 0%, rgba(19, 107, 122, 0.35) 40%, rgba(19, 107, 122, 0) 70%); }
+    .orb-b { width: 86vmin; height: 86vmin; right: -26vmin; bottom: -28vmin; background: radial-gradient(circle, rgba(53, 58, 156, 0.9) 0%, rgba(53, 58, 156, 0.35) 40%, rgba(53, 58, 156, 0) 70%); }
+    .orb-c { width: 52vmin; height: 52vmin; left: 52%; top: 4%; background: radial-gradient(circle, rgba(15, 79, 110, 0.85) 0%, rgba(15, 79, 110, 0.3) 40%, rgba(15, 79, 110, 0) 70%); }
+    @keyframes float {
+      from { transform: translate3d(0, 0, 0) scale(1); }
+      to { transform: translate3d(4vmin, 3vmin, 0) scale(1.08); }
+    }
+    .panel {
+      position: relative;
+      z-index: 1;
+      width: min(86vw, 720px);
+      padding: 6vmin 5vmin;
+      border-radius: 34px;
+      border: 1px solid var(--line);
+      background: rgba(12, 20, 36, 0.82);
+      box-shadow: 0 12px 34px rgba(0, 0, 0, 0.35);
+      text-align: center;
+    }
+    .label {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12px;
+      letter-spacing: 0.22em;
+      color: var(--muted);
+      text-transform: uppercase;
+    }
+    .dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #6ff0d0;
+    }
+    .time {
+      margin-top: 2vmin;
+      font-size: clamp(76px, 22vmin, 190px);
+      font-weight: 700;
+      line-height: 0.95;
+      letter-spacing: 0.02em;
+      font-variant-numeric: tabular-nums;
+    }
+    .time .seconds {
+      font-size: 0.28em;
+      font-weight: 500;
+      color: var(--muted);
+      margin-left: 0.18em;
+      vertical-align: 0.32em;
+    }
+    .date {
+      margin-top: 2.6vmin;
+      font-size: clamp(16px, 3.2vmin, 26px);
+      color: var(--muted);
+      letter-spacing: 0.06em;
+    }
+    .hint {
+      margin-top: 4vmin;
+      font-size: 12px;
+      color: rgba(190, 220, 255, 0.42);
+    }
+    .home-btn {
+      position: fixed;
+      right: 16px;
+      bottom: 14px;
+      z-index: 5;
+      border: 1px solid var(--line);
+      background: rgba(10, 18, 32, 0.88);
+      color: var(--muted);
+      border-radius: 999px;
+      padding: 7px 12px;
+      font-size: 11px;
+    }
+  </style>
+</head>
+<body>
+  <div class="orb orb-a"></div>
+  <div class="orb orb-b"></div>
+  <div class="orb orb-c"></div>
+  <div class="panel">
+    <div class="label"><span class="dot"></span><span>PadDesk · Desk Clock</span></div>
+    <div class="time"><span id="hm">--:--</span><span id="sec" class="seconds">--</span></div>
+    <div id="date" class="date">----</div>
+    <div class="hint">独立网页模块 · GeckoView 131 渲染</div>
+  </div>
+  <button class="home-btn" onclick="parent.postMessage({type:'paddesk-home'}, '*')">返回框架</button>
+  <script>
+    const pad = (n) => String(n).padStart(2, "0");
+    const week = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
+    function update() {
+      const d = new Date();
+      const hm = pad(d.getHours()) + ":" + pad(d.getMinutes());
+      const sec = pad(d.getSeconds());
+      const date = d.getFullYear() + " 年 " + (d.getMonth() + 1) + " 月 " + d.getDate() + " 日 · " + week[d.getDay()];
+      const hmEl = document.getElementById("hm");
+      const secEl = document.getElementById("sec");
+      const dateEl = document.getElementById("date");
+      if (hmEl.textContent !== hm) hmEl.textContent = hm;
+      if (secEl.textContent !== sec) secEl.textContent = sec;
+      if (dateEl.textContent !== date) dateEl.textContent = date;
+    }
+    update();
+    setTimeout(() => { update(); setInterval(update, 1000); }, 1000 - Date.now() % 1000);
+  </script>
+</body>
+</html>

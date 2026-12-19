@@ -1,0 +1,362 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://paddesk.local/spec/manifest.schema.json",
+  "title": "PadDesk Module Manifest v1",
+  "description": "PadDesk 模块清单标准（schemaVersion=1）。框架读取清单时允许缺省可选字段；未知 x-* 字段保留但忽略。",
+  "type": "object",
+  "additionalProperties": false,
+  "patternProperties": {
+    "^x-[a-zA-Z0-9_-]+$": {}
+  },
+  "required": ["schemaVersion", "id", "name", "version", "type"],
+  "properties": {
+    "schemaVersion": {
+      "type": "integer",
+      "minimum": 1,
+      "default": 1,
+      "description": "清单规范版本。本文件校验 1；更高版本由框架按兼容表处理。"
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*$",
+      "minLength": 2,
+      "maxLength": 64,
+      "description": "全局唯一模块 ID，建议反向域名。"
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80
+    },
+    "version": {
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(?:-[0-9A-Za-z.-]+)?(?:\\+[0-9A-Za-z.-]+)?$",
+      "description": "模块语义化版本 SemVer。"
+    },
+    "type": {
+      "type": "string",
+      "enum": ["web", "app", "plugin", "bridge", "theme"]
+    },
+    "description": {
+      "type": "string",
+      "maxLength": 400,
+      "default": ""
+    },
+    "author": { "type": "string", "maxLength": 120 },
+    "license": { "type": "string", "maxLength": 80 },
+    "homepage": { "type": "string", "format": "uri" },
+    "icon": { "type": "string", "maxLength": 16 },
+    "accent": {
+      "type": "string",
+      "pattern": "^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$"
+    },
+    "order": { "type": "integer", "default": 100 },
+
+    "minFramework": {
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(?:-[0-9A-Za-z.-]+)?(?:\\+[0-9A-Za-z.-]+)?$"
+    },
+    "maxFramework": {
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(?:-[0-9A-Za-z.-]+)?(?:\\+[0-9A-Za-z.-]+)?$"
+    },
+    "minApiLevel": { "type": "integer", "minimum": 1, "default": 1 },
+
+    "entry": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9._/-]+$",
+      "description": "web/theme 模块入口相对路径，不得包含 .."
+    },
+    "package": {
+      "type": "string",
+      "pattern": "^[a-zA-Z][a-zA-Z0-9_]*(?:\\.[a-zA-Z][a-zA-Z0-9_]*)+$",
+      "description": "app/plugin/bridge 对应的 Android 包名。"
+    },
+    "provider": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "plugin/bridge 的服务描述。",
+      "required": ["authority", "service", "interfaceVersion"],
+      "properties": {
+        "authority": { "type": "string", "minLength": 1 },
+        "service": { "type": "string", "minLength": 1 },
+        "interfaceVersion": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$"
+        },
+        "capabilities": {
+          "type": "array",
+          "items": { "$ref": "#/definitions/capabilityRef" },
+          "default": []
+        }
+      }
+    },
+
+    "permissions": {
+      "type": "array",
+      "uniqueItems": true,
+      "default": [],
+      "items": {
+        "type": "string",
+        "pattern": "^core\\.[a-z][a-z0-9_]*(?:\\.[a-z][a-z0-9_]*)+$"
+      },
+      "description": "权限 ID 列表，定义见 spec/permissions.json。"
+    },
+
+    "provides": {
+      "type": "array",
+      "default": [],
+      "items": { "$ref": "#/definitions/providesItem" }
+    },
+    "requires": {
+      "type": "array",
+      "default": [],
+      "items": { "$ref": "#/definitions/requiresItem" }
+    },
+    "dependencies": {
+      "type": "array",
+      "default": [],
+      "items": { "$ref": "#/definitions/dependencyItem" }
+    },
+    "conflicts": {
+      "type": "array",
+      "uniqueItems": true,
+      "default": [],
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*$"
+      }
+    },
+
+    "ui": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "defaultMode": {
+          "type": "string",
+          "enum": ["fullscreen", "panel", "overlay", "background"],
+          "default": "fullscreen"
+        },
+        "resizable": { "type": "boolean", "default": true },
+        "orientation": {
+          "type": "string",
+          "enum": ["any", "landscape", "portrait"],
+          "default": "any"
+        },
+        "minWidth": { "type": "integer", "minimum": 0 },
+        "minHeight": { "type": "integer", "minimum": 0 },
+        "theme": {
+          "type": "object",
+          "additionalProperties": { "type": "string" }
+        }
+      }
+    },
+
+    "network": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "allowLocalhost": { "type": "boolean", "default": true },
+        "allowLan": { "type": "boolean", "default": false },
+        "allowInternet": { "type": "boolean", "default": false },
+        "listen": { "type": "boolean", "default": false },
+        "discovery": { "type": "boolean", "default": false },
+        "hosts": {
+          "type": "array",
+          "items": { "type": "string" },
+          "default": []
+        },
+        "ports": {
+          "type": "array",
+          "items": { "type": "integer", "minimum": 1, "maximum": 65535 },
+          "default": []
+        },
+        "protocols": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "enum": ["http", "https", "ws", "wss", "tcp", "udp", "mdns", "nsd"]
+          },
+          "default": []
+        }
+      }
+    },
+
+    "background": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "mode": {
+          "type": "string",
+          "enum": ["none", "foreground", "service"],
+          "default": "none"
+        },
+        "foregroundService": { "type": "boolean", "default": false },
+        "wakeLock": { "type": "boolean", "default": false },
+        "bootStart": { "type": "boolean", "default": false }
+      }
+    },
+
+    "storage": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "externalRead": { "type": "boolean", "default": false },
+        "externalWrite": { "type": "boolean", "default": false },
+        "quotaMB": { "type": "integer", "minimum": 0, "maximum": 10240, "default": 100 }
+      }
+    },
+
+    "events": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "publishes": {
+          "type": "array",
+          "items": { "type": "string" },
+          "default": []
+        },
+        "subscribes": {
+          "type": "array",
+          "items": { "type": "string" },
+          "default": []
+        }
+      }
+    },
+
+    "actions": {
+      "type": "array",
+      "default": [],
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "kind"],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*$"
+          },
+          "label": { "type": "string" },
+          "kind": {
+            "type": "string",
+            "enum": ["intent", "broadcast", "service", "deeplink"]
+          },
+          "target": { "type": "string" },
+          "extras": { "type": "object" }
+        }
+      }
+    },
+
+    "settings": {
+      "type": "object",
+      "description": "模块设置 Schema（JSON Schema 子集），供框架设置页生成与校验。",
+      "additionalProperties": true
+    },
+
+    "i18n": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "name": { "type": "string" },
+          "description": { "type": "string" }
+        }
+      }
+    },
+
+    "integrity": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "algorithm": { "type": "string", "enum": ["sha256", "sha512"] },
+        "hash": { "type": "string" },
+        "signature": { "type": "string" }
+      }
+    },
+
+    "update": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "channel": { "type": "string", "default": "stable" },
+        "url": { "type": "string", "format": "uri" }
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "type": { "enum": ["web", "theme"] } }, "required": ["type"] },
+      "then": { "required": ["entry"] }
+    },
+    {
+      "if": { "properties": { "type": { "const": "app" } }, "required": ["type"] },
+      "then": { "required": ["package"] }
+    },
+    {
+      "if": { "properties": { "type": { "enum": ["plugin", "bridge"] } }, "required": ["type"] },
+      "then": { "required": ["package", "provider"] }
+    }
+  ],
+  "definitions": {
+    "capabilityRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "version"],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9]*(?:\\.[a-z][a-z0-9_]*)+$"
+        },
+        "version": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$"
+        },
+        "description": { "type": "string" }
+      }
+    },
+    "providesItem": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "version"],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9]*(?:\\.[a-z][a-z0-9_]*)+$"
+        },
+        "version": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$"
+        },
+        "description": { "type": "string" }
+      }
+    },
+    "requiresItem": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id"],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9]*(?:\\.[a-z][a-z0-9_]*)+$"
+        },
+        "versionRange": { "type": "string", "default": "*" },
+        "optional": { "type": "boolean", "default": false }
+      }
+    },
+    "dependencyItem": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id"],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*$"
+        },
+        "versionRange": { "type": "string", "default": "*" },
+        "optional": { "type": "boolean", "default": false }
+      }
+    }
+  }
+}

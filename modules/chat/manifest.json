@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "id": "chat",
+  "name": "大肥鱼 Chatbox",
+  "version": "1.0.0",
+  "description": "DeepSeek 对话与情绪陪伴模块（独立安装 Chatbox APK 后自动变为可打开）",
+  "type": "app",
+  "package": "xyz.chatboxapp.chatbox",
+  "icon": "DS",
+  "accent": "#7c9cff",
+  "order": 20,
+  "permissions": ["core.apps.launch"]
+}

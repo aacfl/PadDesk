@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 1,
+  "id": "macrodeck",
+  "name": "Macro Deck 面板",
+  "version": "1.0.0",
+  "description": "连接电脑端 Macro Deck 3 自带的网页客户端，把平板变成可编程宏键盘面板",
+  "type": "web",
+  "entry": "index.html",
+  "icon": "MD",
+  "accent": "#5b8def",
+  "order": 30,
+  "permissions": [
+    "core.ui.window",
+    "core.ui.fullscreen",
+    "core.config.read",
+    "core.config.write",
+    "core.net.lan"
+  ],
+  "network": {
+    "allowLocalhost": false,
+    "allowLan": true,
+    "allowInternet": false,
+    "hosts": [
+      "*"
+    ],
+    "ports": [
+      8193
+    ],
+    "protocols": [
+      "http",
+      "https",
+      "ws",
+      "wss"
+    ]
+  },
+  "ui": {
+    "defaultMode": "fullscreen",
+    "orientation": "any"
+  }
+}

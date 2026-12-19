@@ -1,0 +1,13 @@
+# Build outputs and local caches
+/build-manual/
+/build/
+/.gradle/
+/local.properties
+*.apk
+*.pdpkg
+__pycache__/
+
+# Temporary files
+*.log
+*.tmp
+.DS_Store

@@ -1,0 +1,928 @@
+(function () {
+  "use strict";
+
+  const $ = (id) => document.getElementById(id);
+  const config = window.__PADDESK_CONFIG__ || {};
+  const token = config.token || "";
+  const modulesEl = $("modules");
+  const emptyEl = $("empty");
+  const moduleView = $("module-view");
+  const moduleFrame = $("module-frame");
+  const moduleTitle = $("module-title");
+  const toastEl = $("toast");
+  let toastTimer = null;
+  let currentModule = null;
+  let expectedModuleOrigin = "";
+  let permResolver = null;
+  let pluginResolver = null;
+  let pluginPrompted = {};
+  let pluginsData = { plugins: [], capabilities: [] };
+  let lastModulesJson = "";
+  let networkData = null;
+  let lastNetworkViewJson = "";
+  let netPromptedPairs = {};
+  let netPairModalPairId = null;
+  let netPinPairId = null;
+
+  function pad(n) { return n < 10 ? "0" + n : "" + n; }
+
+  function tickClock() {
+    const now = new Date();
+    const time = pad(now.getHours()) + ":" + pad(now.getMinutes());
+    const week = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"][now.getDay()];
+    const date = now.getFullYear() + "-" + pad(now.getMonth() + 1) + "-" + pad(now.getDate()) + " " + week;
+    const timeEl = $("top-time");
+    const dateEl = $("top-date");
+    if (timeEl.textContent !== time) timeEl.textContent = time;
+    if (dateEl.textContent !== date) dateEl.textContent = date;
+  }
+
+  function toast(text) {
+    toastEl.textContent = text;
+    toastEl.classList.remove("hidden");
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toastEl.classList.add("hidden"), 2400);
+  }
+
+  async function apiGet(path) {
+    const res = await fetch(path, {
+      cache: "no-store",
+      headers: { "X-PadDesk-Token": token }
+    });
+    return await res.json();
+  }
+
+  async function apiPost(path, body) {
+    const res = await fetch(path, {
+      method: "POST",
+      cache: "no-store",
+      headers: {
+        "X-PadDesk-Token": token,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify(body || {})
+    });
+    return await res.json();
+  }
+
+  function errorMessage(res, fallback) {
+    if (res && res.error && res.error.message) return res.error.message;
+    return fallback || "未知错误";
+  }
+
+  function monogram(item) {
+    if (item.icon) return item.icon;
+    return (item.name || "M").trim().slice(0, 2).toUpperCase();
+  }
+
+  function renderModules(list) {
+    modulesEl.innerHTML = "";
+    $("module-count").textContent = "共 " + list.length + " 个模块 · 点击卡片打开";
+    if (!list.length) {
+      emptyEl.classList.remove("hidden");
+      return;
+    }
+    emptyEl.classList.add("hidden");
+    list.forEach((item) => {
+      const unsupported = item.compatible === false || item.runtimeSupported === false;
+      const card = document.createElement("button");
+      card.type = "button";
+      card.className = "card" + (item.installed && !unsupported ? "" : " disabled");
+      const accent = /^#[0-9a-fA-F]{3,8}$/.test(item.accent || "") ? item.accent : "#4dd0e1";
+      card.style.setProperty("--card-accent", accent);
+
+      const top = document.createElement("div");
+      top.className = "card-top";
+      const icon = document.createElement("div");
+      icon.className = "card-icon";
+      icon.textContent = monogram(item);
+      const tag = document.createElement("div");
+      tag.className = "card-tag";
+      tag.textContent = (item.type || "web").toUpperCase();
+      top.appendChild(icon);
+      top.appendChild(tag);
+
+      const name = document.createElement("div");
+      name.className = "card-name";
+      name.textContent = item.name;
+
+      const desc = document.createElement("div");
+      desc.className = "card-desc";
+      desc.textContent = item.description || "独立模块";
+
+      const foot = document.createElement("div");
+      foot.className = "card-foot";
+      const id = document.createElement("span");
+      id.textContent = item.id + (item.version && item.version !== "0.0.0" ? " · v" + item.version : "");
+      const status = document.createElement("span");
+      let statusText;
+      let missing;
+      if (item.compatible === false) {
+        statusText = "不兼容";
+        missing = true;
+      } else if (item.runtimeSupported === false) {
+        statusText = "类型待支持";
+        missing = true;
+      } else if (item.installed) {
+        statusText = item.type === "app" ? "打开应用" : "进入模块";
+        missing = false;
+      } else {
+        statusText = item.type === "app" ? "未安装应用" : "缺少入口文件";
+        missing = true;
+      }
+      status.className = "card-status" + (missing ? " missing" : "");
+      status.textContent = statusText;
+      foot.appendChild(id);
+      foot.appendChild(status);
+
+      card.appendChild(top);
+      card.appendChild(name);
+      card.appendChild(desc);
+      card.appendChild(foot);
+
+      card.addEventListener("click", () => openModule(item));
+      modulesEl.appendChild(card);
+    });
+  }
+
+  async function loadModules() {
+    try {
+      const list = await apiGet("/api/modules");
+      if (!Array.isArray(list)) {
+        toast("读取模块失败：" + errorMessage(list, "无效响应"));
+        return;
+      }
+      const fingerprint = JSON.stringify(list);
+      if (fingerprint === lastModulesJson) return;
+      lastModulesJson = fingerprint;
+      renderModules(list);
+    } catch (err) {
+      $("module-count").textContent = "读取模块失败";
+      toast("读取模块失败：" + err.message);
+    }
+  }
+
+  async function loadStatus() {
+    try {
+      const s = await apiGet("/api/status");
+      if (s && s.ok === false) throw new Error(errorMessage(s, "状态异常"));
+      $("engine-label").textContent = "渲染引擎：" + s.engine + " · 框架 " + s.frameworkVersion;
+      $("modules-path").textContent = "模块目录：" + s.modulesDir;
+      $("empty-path").textContent = s.modulesDir;
+      $("module-engine").textContent = s.engine;
+      $("status-pill").textContent = "在线";
+    } catch (err) {
+      $("status-pill").textContent = "异常";
+    }
+  }
+
+  function askPermission(moduleName, permission) {
+    return new Promise((resolve) => {
+      $("perm-title").textContent = "权限确认";
+      $("perm-text").textContent = "模块「" + (moduleName || "") + "」请求使用权限：" + permission + "。是否允许？";
+      $("perm-modal").classList.remove("hidden");
+      permResolver = resolve;
+    });
+  }
+
+  function resolvePermission(allow) {
+    $("perm-modal").classList.add("hidden");
+    const resolver = permResolver;
+    permResolver = null;
+    if (resolver) resolver(allow);
+  }
+
+  async function grantPermission(moduleId, moduleName, permission) {
+    const allow = await askPermission(moduleName, permission);
+    if (!allow) return false;
+    try {
+      const res = await apiPost("/api/permissions/grant", { moduleId, permission });
+      if (!res || res.ok === false) {
+        toast("授权失败：" + errorMessage(res));
+        return false;
+      }
+      toast("已授权：" + permission);
+      return true;
+    } catch (err) {
+      toast("授权失败：" + err.message);
+      return false;
+    }
+  }
+
+  async function launchApp(item) {
+    const url = "/api/launch?pkg=" + encodeURIComponent(item.package) + "&moduleId=" + encodeURIComponent(item.id);
+    try {
+      let res = await apiGet(url);
+      if (res && res.ok === false && res.error && res.error.code === "PAD-PRM-002" && res.error.details) {
+        const d = res.error.details;
+        const allowed = await grantPermission(d.moduleId || item.id, d.moduleName || item.name, d.permission);
+        if (!allowed) return;
+        res = await apiGet(url);
+      }
+      if (!res || res.ok === false) {
+        toast("打开失败：" + errorMessage(res));
+      }
+    } catch (err) {
+      toast("打开失败：" + err.message);
+    }
+  }
+
+  async function openWeb(item) {
+    try {
+      const res = await apiGet("/api/open?id=" + encodeURIComponent(item.id));
+      if (!res || res.ok === false || !res.url) {
+        toast("打开失败：" + errorMessage(res));
+        return;
+      }
+      currentModule = item;
+      expectedModuleOrigin = res.origin || new URL(res.url).origin;
+      moduleTitle.textContent = item.name;
+      moduleFrame.src = res.url;
+      moduleView.classList.remove("hidden");
+    } catch (err) {
+      toast("打开失败：" + err.message);
+    }
+  }
+
+  function openModule(item) {
+    if (item.compatible === false || item.runtimeSupported === false) {
+      toast(item.reason || "该模块暂不支持");
+      return;
+    }
+    if (!item.installed) {
+      if (item.type === "app") {
+        toast("应用未安装：" + item.package);
+      } else {
+        toast("模块入口文件缺失");
+      }
+      return;
+    }
+    if (item.type === "app") {
+      launchApp(item);
+      return;
+    }
+    openWeb(item);
+  }
+
+  function closeModule() {
+    const closing = currentModule;
+    moduleView.classList.add("hidden");
+    moduleFrame.src = "about:blank";
+    currentModule = null;
+    expectedModuleOrigin = "";
+    if (closing) {
+      apiPost("/api/module/close", { moduleId: closing.id }).catch(() => {});
+    }
+    loadModules();
+  }
+
+  function replyRpc(source, id, payload) {
+    if (!source) return;
+    try {
+      source.postMessage(Object.assign({ type: "paddesk-rpc-result", id }, payload), expectedModuleOrigin || "*");
+    } catch (err) {
+      // ignore reply failure
+    }
+  }
+
+  async function requestBridge(request) {
+    try {
+      return await apiPost("/api/bridge", request);
+    } catch (err) {
+      return { ok: false, error: { code: "PAD-RUN-004", message: err.message, retryable: true } };
+    }
+  }
+
+  async function handleRpc(ev) {
+    const d = ev.data;
+    const source = ev.source;
+    if (!currentModule) {
+      replyRpc(source, d.id, { ok: false, error: { code: "PAD-MOD-004", message: "no active module", retryable: false } });
+      return;
+    }
+    const request = { moduleId: currentModule.id, method: d.method, params: d.params || {} };
+    let res = await requestBridge(request);
+    if (res && res.ok === false && res.error && res.error.code === "PAD-PRM-002" && res.error.details) {
+      const details = res.error.details;
+      const allowed = await grantPermission(
+        details.moduleId || currentModule.id,
+        details.moduleName || currentModule.name,
+        details.permission
+      );
+      if (allowed) {
+        res = await requestBridge(request);
+      } else {
+        res = { ok: false, error: { code: "PAD-PRM-001", message: "permission denied by user", retryable: false } };
+      }
+    }
+    if (res && res.ok === false && res.error && res.error.code === "PAD-PRM-001"
+        && res.error.details && res.error.details.plugin) {
+      const pkg = res.error.details.plugin;
+      let plugin = (pluginsData.plugins || []).find((p) => p.package === pkg);
+      if (!plugin) {
+        await loadPlugins(false);
+        plugin = (pluginsData.plugins || []).find((p) => p.package === pkg);
+      }
+      if (plugin) {
+        const allow = await askPlugin(plugin);
+        try {
+          await apiPost("/api/plugins/ack", { package: pkg, allow });
+        } catch (err) {
+          // ignore ack transport error; bridge will report denial
+        }
+        if (allow) {
+          res = await requestBridge(request);
+        } else {
+          res = { ok: false, error: { code: "PAD-PRM-001", message: "plugin denied by user", retryable: false } };
+        }
+      }
+    }
+    if (res && res.ok === false && res.error && res.error.code === "PAD-MED-001"
+        && request.method === "capability.invoke") {
+      const cap = (request.params && request.params.capability) || "";
+      let need = [];
+      if (cap.indexOf("media.camera.") === 0) need = ["camera"];
+      else if (cap.indexOf("media.microphone.") === 0 || cap.indexOf("media.record.") === 0) need = ["microphone"];
+      if (need.length) {
+        toast("正在请求系统权限…");
+        try {
+          const pr = await apiPost("/api/system/permissions", { permissions: need });
+          if (pr && pr.ok && pr.granted && need.every((k) => pr.granted[k])) {
+            res = await requestBridge(request);
+          }
+        } catch (err) {
+          // keep original error
+        }
+      }
+    }
+    if (res && res.ok === true) {
+      replyRpc(source, d.id, { ok: true, result: res.result });
+    } else {
+      replyRpc(source, d.id, { ok: false, error: (res && res.error) || { code: "PAD-RUN-004", message: "RPC failed", retryable: false } });
+    }
+  }
+
+  function askPlugin(plugin) {
+    return new Promise((resolve) => {
+      const lines = [];
+      lines.push("插件「" + (plugin.name || plugin.package) + "」v" + (plugin.version || "") + " 请求接入框架。");
+      lines.push("包名：" + plugin.package);
+      const perms = (plugin.permissions || []).join("、") || "无";
+      const sys = (plugin.systemPermissions || []).join("、") || "无";
+      const caps = (plugin.capabilities || []).map((c) => c.id).join("、") || "无";
+      lines.push("框架权限：" + perms);
+      lines.push("系统权限：" + sys);
+      lines.push("提供能力：" + caps);
+      lines.push("允许后框架才可绑定并调用该插件；可随时在「插件」管理中撤销。");
+      $("plugin-title").textContent = "插件授权确认";
+      $("plugin-text").textContent = lines.join("\n");
+      $("plugin-modal").classList.remove("hidden");
+      pluginResolver = resolve;
+    });
+  }
+
+  function resolvePlugin(allow) {
+    $("plugin-modal").classList.add("hidden");
+    const resolver = pluginResolver;
+    pluginResolver = null;
+    if (resolver) resolver(allow);
+  }
+
+  function renderPlugins() {
+    const listEl = $("plugins-list");
+    const list = pluginsData.plugins || [];
+    $("plugins-count").textContent = list.length + " 个插件";
+    listEl.innerHTML = "";
+    if (!list.length) {
+      const empty = document.createElement("div");
+      empty.className = "plugin-empty";
+      empty.textContent = "未发现插件。将插件 APK 安装到平板后会自动出现在这里。";
+      listEl.appendChild(empty);
+      return;
+    }
+    list.forEach((p) => {
+      const card = document.createElement("div");
+      card.className = "plugin-card";
+      const head = document.createElement("div");
+      head.className = "plugin-head";
+      const name = document.createElement("div");
+      name.className = "plugin-name";
+      name.textContent = (p.name || p.package) + " · v" + (p.version || "0");
+      const state = document.createElement("span");
+      state.className = "plugin-state" + (p.acknowledged ? " ok" : p.denied ? " denied" : "");
+      state.textContent = !p.valid ? "无效" : p.acknowledged ? "已授权" : p.denied ? "已拒绝" : "待确认";
+      head.appendChild(name);
+      head.appendChild(state);
+
+      const desc = document.createElement("div");
+      desc.className = "plugin-desc";
+      desc.textContent = p.description || "";
+
+      const meta = document.createElement("div");
+      meta.className = "plugin-meta";
+      const caps = (p.capabilities || []).map((c) => c.id).join("、") || "无";
+      const perms = (p.permissions || []).join("、") || "无";
+      const sys = (p.systemPermissions || []).join("、") || "无";
+      meta.textContent = "包名：" + p.package + "\n能力：" + caps + "\n框架权限：" + perms
+        + "\n系统权限：" + sys + (p.valid ? "" : "\n原因：" + (p.reason || "无效"));
+
+      const actions = document.createElement("div");
+      actions.className = "plugin-actions";
+      if (p.valid) {
+        const ackBtn = document.createElement("button");
+        ackBtn.type = "button";
+        ackBtn.className = "ghost-btn";
+        ackBtn.textContent = p.acknowledged ? "撤销授权" : "允许";
+        ackBtn.addEventListener("click", async () => {
+          try {
+            const r = await apiPost("/api/plugins/ack", { package: p.package, allow: !p.acknowledged });
+            if (!r || r.ok === false) {
+              toast("操作失败：" + errorMessage(r));
+            } else {
+              toast(r.acknowledged ? "已授权插件" : "已撤销插件授权");
+              loadPlugins(true);
+            }
+          } catch (err) {
+            toast("操作失败：" + err.message);
+          }
+        });
+        const sysBtn = document.createElement("button");
+        sysBtn.type = "button";
+        sysBtn.className = "ghost-btn";
+        sysBtn.textContent = "系统权限设置";
+        sysBtn.addEventListener("click", async () => {
+          try {
+            const r = await apiPost("/api/plugins/permissions", { package: p.package });
+            if (!r || r.ok === false) toast("无法打开：" + errorMessage(r));
+          } catch (err) {
+            toast("无法打开：" + err.message);
+          }
+        });
+        actions.appendChild(ackBtn);
+        actions.appendChild(sysBtn);
+      }
+      card.appendChild(head);
+      card.appendChild(desc);
+      card.appendChild(meta);
+      card.appendChild(actions);
+      listEl.appendChild(card);
+    });
+  }
+
+  function maybePromptPlugins() {
+    const pending = (pluginsData.plugins || []).filter(
+      (p) => p.valid && !p.acknowledged && !p.denied && !pluginPrompted[p.package]
+    );
+    if (!pending.length) return;
+    pending.forEach((p) => { pluginPrompted[p.package] = true; });
+    (async () => {
+      for (const p of pending) {
+        const allow = await askPlugin(p);
+        try {
+          const r = await apiPost("/api/plugins/ack", { package: p.package, allow });
+          if (!r || r.ok === false) toast("插件授权失败：" + errorMessage(r));
+          else toast(allow ? "已授权插件：" + (p.name || p.package) : "已拒绝插件：" + (p.name || p.package));
+        } catch (err) {
+          toast("插件授权失败：" + err.message);
+        }
+      }
+      loadPlugins(false);
+    })();
+  }
+
+  async function loadPlugins(showView) {
+    try {
+      const res = await apiGet("/api/plugins");
+      if (!res || res.ok === false) {
+        if (showView) toast("读取插件失败：" + errorMessage(res));
+        return;
+      }
+      pluginsData = res;
+      if (showView) renderPlugins();
+      if (!showView) maybePromptPlugins();
+    } catch (err) {
+      if (showView) toast("读取插件失败：" + err.message);
+    }
+  }
+
+  // ---- LAN (P3) ----
+
+  function netEl(tag, className, text) {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined && text !== null) node.textContent = text;
+    return node;
+  }
+
+  function netCapNames(arr) {
+    if (!Array.isArray(arr)) return "无";
+    return arr.map((c) => (typeof c === "string" ? c : (c && c.id) || "")).filter(Boolean).join("、") || "无";
+  }
+
+  function networkFingerprint(data) {
+    const copy = Object.assign({}, data);
+    copy.pairingRemainingSec = data.pairingActive ? Math.ceil((data.pairingRemainingMs || 0) / 1000) : 0;
+    delete copy.pairingRemainingMs;
+    if (Array.isArray(copy.sessions)) {
+      copy.sessions = copy.sessions.map((s) => ({
+        sessionId: s.sessionId, peerId: s.peerId, client: s.client, tls: s.tls
+      }));
+    }
+    return JSON.stringify(copy);
+  }
+
+  function maybePromptNetPair(data) {
+    if (!$("net-pair-modal").classList.contains("hidden")) return;
+    if (!$("net-pin-modal").classList.contains("hidden")) return;
+    const list = data.pairingRequests || [];
+    const req = list.find((r) => !netPromptedPairs[r.pairId] && r.expiresInMs > 0);
+    if (!req) return;
+    netPromptedPairs[req.pairId] = true;
+    netPairModalPairId = req.pairId;
+    const lines = [
+      "设备「" + (req.name || req.deviceId) + "」请求与 PadDesk 配对。",
+      "设备 ID：" + req.deviceId,
+      "公钥指纹：" + req.fingerprint,
+      "PIN 码：" + req.pin,
+      "请求能力：" + netCapNames(req.capabilities),
+      "有效期：" + Math.ceil(req.expiresInMs / 1000) + " 秒",
+      "请在对方设备上输入上面的 PIN 码；确认名称与指纹无误后再允许。"
+    ];
+    $("net-pair-text").textContent = lines.join("\n");
+    $("net-pair-modal").classList.remove("hidden");
+  }
+
+  async function resolveNetPair(allow) {
+    $("net-pair-modal").classList.add("hidden");
+    const pairId = netPairModalPairId;
+    netPairModalPairId = null;
+    if (!pairId) return;
+    try {
+      const r = await apiPost("/api/network/pair/confirm", { pairId, allow });
+      if (!r || r.ok === false) toast("配对操作失败：" + errorMessage(r));
+      else toast(allow ? "已允许配对" : "已拒绝配对");
+    } catch (err) {
+      toast("配对操作失败：" + err.message);
+    }
+    loadNetwork(true);
+  }
+
+  async function loadNetwork(forceRender) {
+    try {
+      const data = await apiGet("/api/network");
+      if (!data || data.ok === false) return;
+      networkData = data;
+      if (!$("network-view").classList.contains("hidden")) {
+        const fp = networkFingerprint(data);
+        if (forceRender || fp !== lastNetworkViewJson) {
+          lastNetworkViewJson = fp;
+          renderNetwork();
+        }
+      }
+      maybePromptNetPair(data);
+    } catch (err) {
+      // polling error is non-fatal
+    }
+  }
+
+  async function netAction(path, body, okText) {
+    try {
+      const r = await apiPost(path, body || {});
+      if (!r || r.ok === false) {
+        toast("操作失败：" + errorMessage(r));
+        return null;
+      }
+      if (okText) toast(okText);
+      await loadNetwork(true);
+      return r;
+    } catch (err) {
+      toast("操作失败：" + err.message);
+      return null;
+    }
+  }
+
+  function netButton(text, primary, onClick) {
+    const b = netEl("button", primary ? "primary-btn" : "ghost-btn", text);
+    b.type = "button";
+    b.addEventListener("click", onClick);
+    return b;
+  }
+
+  async function startPairWithHost(host, port) {
+    const r = await apiPost("/api/network/pair/start", { host, port });
+    if (!r || r.ok === false) {
+      toast("发起配对失败：" + errorMessage(r));
+      return;
+    }
+    const info = r.result || {};
+    netPinPairId = info.pairId;
+    $("net-pin-text").textContent =
+      "对方设备：" + (info.hostName || "") + "（" + (info.hostDeviceId || "") + "）\n" +
+      "公钥指纹：" + (info.hostFingerprint || "") + "\n" +
+      "请查看对方设备屏幕显示的 6 位 PIN 并输入。";
+    $("net-pin-input").value = "";
+    $("net-pin-modal").classList.remove("hidden");
+    try { $("net-pin-input").focus(); } catch (e) {}
+  }
+
+  async function submitNetPin() {
+    const pin = ($("net-pin-input").value || "").trim();
+    if (!/^\d{6}$/.test(pin)) {
+      toast("请输入 6 位数字 PIN");
+      return;
+    }
+    const pairId = netPinPairId;
+    if (!pairId) return;
+    const btn = $("net-pin-ok");
+    btn.disabled = true;
+    btn.textContent = "等待对方确认…";
+    toast("已提交 PIN，正在等待对方确认…");
+    let r = null;
+    try {
+      r = await apiPost("/api/network/pair/prove", { pairId, pin });
+    } catch (err) {
+      toast("配对失败：" + err.message);
+    }
+    btn.disabled = false;
+    btn.textContent = "提交";
+    if (!r) return;
+    if (r.ok === false) {
+      toast("配对失败：" + errorMessage(r));
+      return;
+    }
+    netPinPairId = null;
+    $("net-pin-modal").classList.add("hidden");
+    toast("配对成功：" + ((r.result && (r.result.name || r.result.peerId)) || ""));
+    loadNetwork(true);
+  }
+
+  async function testPeerRpc(peerId) {
+    try {
+      const r = await apiPost("/api/network/rpc", {
+        peerId,
+        method: "net.echo",
+        params: { from: "PadDesk", ts: Date.now() }
+      });
+      if (!r || r.ok === false) {
+        toast("RPC 失败：" + errorMessage(r));
+        return;
+      }
+      toast("RPC 成功：" + JSON.stringify(r.result));
+    } catch (err) {
+      toast("RPC 失败：" + err.message);
+    }
+  }
+
+  function renderNetwork() {
+    const d = networkData;
+    if (!d) return;
+    const box = $("network-content");
+    box.innerHTML = "";
+    $("network-state").textContent = !d.enabled ? "未开启"
+      : (d.running ? "运行中 · 端口 " + d.controlPort : "启动失败");
+
+    if (d.compatPlaintext) {
+      box.appendChild(netEl("div", "net-warn",
+        "明文兼容模式已开启：局域网内控制消息未加密，仅建议临时调试使用。请尽量关闭并保持 TLS 1.2 加密模式。"));
+    }
+
+    const main = netEl("div", "plugin-card");
+    const head = netEl("div", "plugin-head");
+    head.appendChild(netEl("div", "plugin-name", "本机 · " + (d.name || "PadDesk")));
+    const badges = netEl("div", "plugin-actions");
+    badges.style.marginTop = "0";
+    badges.appendChild(netEl("span", "net-badge " + (d.enabled ? "ok" : ""), d.enabled ? "局域网已开启" : "局域网未开启"));
+    badges.appendChild(netEl("span", "net-badge " + (d.compatPlaintext ? "danger" : "ok"), d.compatPlaintext ? "明文兼容" : "TLS 1.2"));
+    if (d.pairingActive) badges.appendChild(netEl("span", "net-badge warn", "配对窗口 " + Math.ceil((d.pairingRemainingMs || 0) / 1000) + "s"));
+    head.appendChild(badges);
+    main.appendChild(head);
+    const meta = netEl("div", "plugin-meta",
+      "设备 ID：" + d.deviceId + "\n" +
+      "公钥指纹：" + d.fingerprint + "\n" +
+      "控制端口：" + (d.controlPort || "未监听") + "（" + (d.tls ? "TLS 1.2" : "明文兼容") + "）\n" +
+      "局域网地址：" + ((d.addresses && d.addresses.length) ? d.addresses.join("、") : "无") + "\n" +
+      "发现：" + d.discoveryPort + "/UDP · mDNS/NSD " + "_paddesk._tcp" +
+      (d.lastError ? "\n最近错误：" + d.lastError : ""));
+    main.appendChild(meta);
+    const actions = netEl("div", "net-actions");
+    actions.appendChild(netButton(d.enabled ? "关闭局域网" : "开启局域网", !d.enabled, async () => {
+      await netAction("/api/network/enable", { enabled: !d.enabled }, d.enabled ? "局域网已关闭" : "局域网已开启");
+    }));
+    actions.appendChild(netButton(d.pairingActive ? "关闭配对窗口" : "允许配对窗口（120秒）", d.pairingActive, async () => {
+      await netAction("/api/network/pair/window", { action: d.pairingActive ? "close" : "open", ms: 120000 },
+        d.pairingActive ? "配对窗口已关闭" : "配对窗口已开启，持续 120 秒");
+    }));
+    actions.appendChild(netButton("配对新设备", false, () => {
+      $("net-host-input").value = "";
+      $("net-connect-modal").classList.remove("hidden");
+    }));
+    actions.appendChild(netButton("刷新发现", false, async () => {
+      await netAction("/api/network/discover", {}, "已发送发现广播");
+    }));
+    actions.appendChild(netButton("修改名称", false, () => {
+      $("net-rename-input").value = d.name || "";
+      $("net-rename-modal").classList.remove("hidden");
+    }));
+    actions.appendChild(netButton(d.compatPlaintext ? "关闭明文兼容" : "开启明文兼容（不推荐）", false, async () => {
+      await netAction("/api/network/settings", { compatPlaintext: !d.compatPlaintext },
+        d.compatPlaintext ? "已关闭明文兼容" : "已开启明文兼容（请尽快关闭）");
+    }));
+    main.appendChild(actions);
+    box.appendChild(main);
+
+    const disc = d.discovered || [];
+    box.appendChild(netEl("div", "net-section-title", "发现到的设备（" + disc.length + "）"));
+    if (!disc.length) {
+      box.appendChild(netEl("div", "plugin-empty", "未发现设备。请确保对方也开启了 PadDesk 局域网并在同一 Wi-Fi 下。"));
+    }
+    disc.forEach((dp) => {
+      const card = netEl("div", "plugin-card");
+      const h = netEl("div", "plugin-head");
+      h.appendChild(netEl("div", "plugin-name", dp.name || dp.peerId));
+      const bs = netEl("div", "plugin-actions");
+      bs.style.marginTop = "0";
+      bs.appendChild(netEl("span", "net-badge " + (dp.online ? "ok" : ""), dp.online ? "在线" : "离线"));
+      bs.appendChild(netEl("span", "net-badge " + (dp.pairing ? "warn" : ""), dp.pairing ? "可配对" : "未开配对窗口"));
+      if (dp.trusted) bs.appendChild(netEl("span", "net-badge ok", "已信任"));
+      h.appendChild(bs);
+      card.appendChild(h);
+      card.appendChild(netEl("div", "plugin-meta",
+        "设备 ID：" + dp.peerId + "\n地址：" + dp.host + ":" + dp.port + "\n能力：" + netCapNames(dp.capabilities)));
+      const acts = netEl("div", "net-actions");
+      if (!dp.trusted) {
+        acts.appendChild(netButton("发起配对", true, () => startPairWithHost(dp.host, dp.port)));
+      }
+      if (dp.trusted) {
+        acts.appendChild(netButton("连接", true, async () => {
+          await netAction("/api/network/peer/connect", { peerId: dp.peerId }, "正在连接…");
+        }));
+      }
+      card.appendChild(acts);
+      box.appendChild(card);
+    });
+
+    const peers = d.peers || [];
+    box.appendChild(netEl("div", "net-section-title", "已配对设备（" + peers.length + "）"));
+    if (!peers.length) {
+      box.appendChild(netEl("div", "plugin-empty", "还没有已配对设备。开启配对窗口后，在另一台设备上输入本机地址和 PIN 即可配对。"));
+    }
+    peers.forEach((p) => {
+      const card = netEl("div", "plugin-card");
+      const h = netEl("div", "plugin-head");
+      h.appendChild(netEl("div", "plugin-name", (p.name || p.peerId)));
+      const bs = netEl("div", "plugin-actions");
+      bs.style.marginTop = "0";
+      if (p.revoked) bs.appendChild(netEl("span", "net-badge danger", "已撤销"));
+      else if (p.connected) bs.appendChild(netEl("span", "net-badge ok", "已连接"));
+      else bs.appendChild(netEl("span", "net-badge", "未连接"));
+      h.appendChild(bs);
+      card.appendChild(h);
+      card.appendChild(netEl("div", "plugin-meta",
+        "设备 ID：" + p.peerId + "\n" +
+        "公钥指纹：" + (p.fingerprint || "") + "\n" +
+        "地址：" + ((p.host || "") ? p.host + (p.port > 0 ? ":" + p.port : "") : "未知") + "\n" +
+        "能力：" + netCapNames(p.capabilities)));
+      const acts = netEl("div", "net-actions");
+      if (!p.revoked) {
+        if (p.connected) {
+          acts.appendChild(netButton("断开", false, async () => {
+            await netAction("/api/network/peer/disconnect", { peerId: p.peerId }, "已断开");
+          }));
+        } else {
+          acts.appendChild(netButton("连接", true, async () => {
+            await netAction("/api/network/peer/connect", { peerId: p.peerId }, "正在连接…");
+          }));
+        }
+        acts.appendChild(netButton("RPC 测试", false, () => testPeerRpc(p.peerId)));
+        acts.appendChild(netButton("撤销信任", false, async () => {
+          await netAction("/api/network/peer/revoke", { peerId: p.peerId }, "已撤销信任并断开连接");
+        }));
+      }
+      card.appendChild(acts);
+      box.appendChild(card);
+    });
+
+    const sessions = d.sessions || [];
+    if (sessions.length) {
+      box.appendChild(netEl("div", "net-section-title", "活动会话（" + sessions.length + "）"));
+      sessions.forEach((s) => {
+        const card = netEl("div", "plugin-card");
+        card.appendChild(netEl("div", "plugin-name", s.sessionId + " · " + s.peerId));
+        card.appendChild(netEl("div", "plugin-meta",
+          "方向：" + (s.client ? "本机发起" : "对端接入") + " · " + (s.tls ? "TLS 1.2" : "明文兼容") +
+          "\n地址：" + (s.host || "") + ":" + s.port));
+        box.appendChild(card);
+      });
+    }
+
+    const streams = d.streams || [];
+    if (streams.length) {
+      box.appendChild(netEl("div", "net-section-title", "流通道（" + streams.length + "）"));
+      streams.forEach((st) => {
+        const card = netEl("div", "plugin-card");
+        card.appendChild(netEl("div", "plugin-name", "流 " + st.streamId + " · " + (st.kind || "")));
+        card.appendChild(netEl("div", "plugin-meta",
+          "对端：" + (st.peerId || "") + "\n" +
+          "已收帧：" + st.receivedFrames + " · 丢弃：" + st.droppedFrames + " · 队列：" + st.queuedFrames + "\n" +
+          "暂停：" + (st.paused ? "是" : "否") + " · 拥塞：" + (st.congested ? "是" : "否")));
+        const acts = netEl("div", "net-actions");
+        acts.appendChild(netButton("关闭流", false, async () => {
+          await netAction("/api/network/stream/close", { streamId: st.streamId }, "流已关闭");
+        }));
+        card.appendChild(acts);
+        box.appendChild(card);
+      });
+    }
+  }
+
+  async function openDiagnostics() {
+    $("diag-view").classList.remove("hidden");
+    $("diag-content").textContent = "正在读取诊断信息…";
+    try {
+      const d = await apiGet("/api/diagnostics");
+      if (d && d.ok === false) throw new Error(errorMessage(d, "诊断失败"));
+      $("diag-version").textContent = "v" + d.frameworkVersion + " · API " + d.apiLevel;
+      $("diag-content").textContent = JSON.stringify(d, null, 2);
+    } catch (err) {
+      $("diag-content").textContent = "诊断读取失败：" + err.message;
+    }
+  }
+
+  $("back").addEventListener("click", closeModule);
+  $("refresh").addEventListener("click", () => {
+    loadStatus();
+    loadModules();
+    loadPlugins(false);
+    loadNetwork(false);
+    toast("已刷新模块列表");
+  });
+  $("network-btn").addEventListener("click", () => {
+    $("network-view").classList.remove("hidden");
+    lastNetworkViewJson = "";
+    loadNetwork(true);
+  });
+  $("network-close").addEventListener("click", () => $("network-view").classList.add("hidden"));
+  $("net-pair-allow").addEventListener("click", () => resolveNetPair(true));
+  $("net-pair-deny").addEventListener("click", () => resolveNetPair(false));
+  $("net-pin-cancel").addEventListener("click", () => {
+    $("net-pin-modal").classList.add("hidden");
+    netPinPairId = null;
+  });
+  $("net-pin-ok").addEventListener("click", submitNetPin);
+  $("net-connect-cancel").addEventListener("click", () => $("net-connect-modal").classList.add("hidden"));
+  $("net-connect-ok").addEventListener("click", async () => {
+    const raw = ($("net-host-input").value || "").trim();
+    const idx = raw.lastIndexOf(":");
+    if (idx <= 0) { toast("请输入 主机:端口，例如 192.168.1.20:45893"); return; }
+    const host = raw.slice(0, idx).trim();
+    const port = parseInt(raw.slice(idx + 1), 10);
+    if (!host || !port || port < 1 || port > 65535) { toast("地址或端口无效"); return; }
+    $("net-connect-modal").classList.add("hidden");
+    await startPairWithHost(host, port);
+  });
+  $("net-rename-cancel").addEventListener("click", () => $("net-rename-modal").classList.add("hidden"));
+  $("net-rename-ok").addEventListener("click", async () => {
+    const name = ($("net-rename-input").value || "").trim();
+    if (!name) { toast("请输入设备名称"); return; }
+    $("net-rename-modal").classList.add("hidden");
+    await netAction("/api/network/settings", { name }, "设备名称已更新");
+  });
+  $("plugins-btn").addEventListener("click", () => {
+    $("plugins-view").classList.remove("hidden");
+    loadPlugins(true);
+  });
+  $("plugins-close").addEventListener("click", () => $("plugins-view").classList.add("hidden"));
+  $("plugin-allow").addEventListener("click", () => resolvePlugin(true));
+  $("plugin-deny").addEventListener("click", () => resolvePlugin(false));
+  $("diag").addEventListener("click", openDiagnostics);
+  $("diag-close").addEventListener("click", () => $("diag-view").classList.add("hidden"));
+  $("perm-allow").addEventListener("click", () => resolvePermission(true));
+  $("perm-deny").addEventListener("click", () => resolvePermission(false));
+
+  window.addEventListener("message", (ev) => {
+    if (!moduleFrame.contentWindow || ev.source !== moduleFrame.contentWindow) return;
+    if (!expectedModuleOrigin || ev.origin !== expectedModuleOrigin) return;
+    const d = ev.data;
+    if (!d || typeof d !== "object") return;
+    if (d.type === "paddesk-home") {
+      closeModule();
+      return;
+    }
+    if (d.type === "paddesk-rpc") {
+      handleRpc(ev);
+    }
+  });
+
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) loadModules();
+  });
+
+  tickClock();
+  setInterval(tickClock, 1000);
+  loadStatus();
+  loadModules();
+  loadPlugins(false);
+  loadNetwork(false);
+  setInterval(loadModules, 15000);
+  setInterval(() => { if (!document.hidden) loadNetwork(false); }, 2000);
+})();

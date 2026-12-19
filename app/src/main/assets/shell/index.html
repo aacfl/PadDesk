@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <title>PadDesk</title>
+  <link rel="stylesheet" href="/shell/style.css">
+</head>
+<body>
+  <div class="bg-glow glow-a"></div>
+  <div class="bg-glow glow-b"></div>
+
+  <div id="home" class="home">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark">P</div>
+        <div>
+          <div class="brand-name">PadDesk</div>
+          <div class="brand-sub">平板模块框架 · 每个功能独立安装</div>
+        </div>
+      </div>
+      <div class="top-right">
+        <div class="clock">
+          <div id="top-time" class="top-time">--:--</div>
+          <div id="top-date" class="top-date">----</div>
+        </div>
+        <button id="refresh" class="ghost-btn" type="button">刷新</button>
+        <button id="network-btn" class="ghost-btn" type="button">局域网</button>
+        <button id="plugins-btn" class="ghost-btn" type="button">插件</button>
+        <button id="diag" class="ghost-btn" type="button">诊断</button>
+      </div>
+    </header>
+
+    <main class="content">
+      <div class="section-head">
+        <div>
+          <div class="section-title">已安装模块</div>
+          <div id="module-count" class="section-sub">正在读取模块目录…</div>
+        </div>
+        <div id="status-pill" class="pill">初始化</div>
+      </div>
+
+      <div id="modules" class="grid"></div>
+
+      <div id="empty" class="empty hidden">
+        <div class="empty-title">还没有安装模块</div>
+        <div class="empty-text">把模块文件夹放到下面的目录即可，每个模块只需要一个 manifest.json 和一个入口文件。</div>
+        <code id="empty-path" class="path">/sdcard/PadDesk/modules</code>
+      </div>
+    </main>
+
+    <footer class="footer">
+      <span id="engine-label">渲染引擎：加载中</span>
+      <span class="sep">·</span>
+      <span id="modules-path">模块目录：/sdcard/PadDesk/modules</span>
+    </footer>
+  </div>
+
+  <div id="module-view" class="module-view hidden">
+    <div class="module-bar">
+      <button id="back" class="back-btn" type="button">返回框架</button>
+      <div id="module-title" class="module-title"></div>
+      <div id="module-engine" class="module-engine">GeckoView</div>
+    </div>
+    <iframe id="module-frame" class="module-frame" title="module" sandbox="allow-scripts allow-same-origin allow-forms allow-modals"></iframe>
+  </div>
+
+  <div id="network-view" class="module-view hidden">
+    <div class="module-bar">
+      <button id="network-close" class="back-btn" type="button">关闭网络</button>
+      <div class="module-title">局域网设备</div>
+      <div id="network-state" class="module-engine"></div>
+    </div>
+    <div id="network-content" class="plugins-list"></div>
+  </div>
+
+  <div id="plugins-view" class="module-view hidden">
+    <div class="module-bar">
+      <button id="plugins-close" class="back-btn" type="button">关闭插件</button>
+      <div class="module-title">插件管理</div>
+      <div id="plugins-count" class="module-engine"></div>
+    </div>
+    <div id="plugins-list" class="plugins-list"></div>
+  </div>
+
+  <div id="diag-view" class="module-view hidden">
+    <div class="module-bar">
+      <button id="diag-close" class="back-btn" type="button">关闭诊断</button>
+      <div class="module-title">框架诊断</div>
+      <div id="diag-version" class="module-engine"></div>
+    </div>
+    <pre id="diag-content" class="diag-content"></pre>
+  </div>
+
+  <div id="plugin-modal" class="modal hidden">
+    <div class="modal-card">
+      <div id="plugin-title" class="modal-title">插件授权确认</div>
+      <div id="plugin-text" class="modal-text"></div>
+      <div class="modal-actions">
+        <button id="plugin-deny" class="ghost-btn" type="button">拒绝</button>
+        <button id="plugin-allow" class="primary-btn" type="button">允许</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="net-pair-modal" class="modal hidden">
+    <div class="modal-card">
+      <div class="modal-title">设备配对请求</div>
+      <div id="net-pair-text" class="modal-text"></div>
+      <div class="modal-actions">
+        <button id="net-pair-deny" class="ghost-btn" type="button">拒绝</button>
+        <button id="net-pair-allow" class="primary-btn" type="button">允许配对</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="net-pin-modal" class="modal hidden">
+    <div class="modal-card">
+      <div class="modal-title">输入对方设备上的 PIN</div>
+      <div id="net-pin-text" class="modal-text"></div>
+      <input id="net-pin-input" class="net-input" type="tel" inputmode="numeric" maxlength="6" placeholder="6 位数字 PIN">
+      <div class="modal-actions">
+        <button id="net-pin-cancel" class="ghost-btn" type="button">取消</button>
+        <button id="net-pin-ok" class="primary-btn" type="button">提交</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="net-connect-modal" class="modal hidden">
+    <div class="modal-card">
+      <div class="modal-title">配对新设备</div>
+      <div class="modal-text">输入对方设备显示的局域网地址（IP:端口）。对方需要先开启“允许配对窗口”。</div>
+      <input id="net-host-input" class="net-input" type="text" placeholder="例如 192.168.1.20:45893">
+      <div class="modal-actions">
+        <button id="net-connect-cancel" class="ghost-btn" type="button">取消</button>
+        <button id="net-connect-ok" class="primary-btn" type="button">发起配对</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="net-rename-modal" class="modal hidden">
+    <div class="modal-card">
+      <div class="modal-title">修改设备名称</div>
+      <div class="modal-text">设备名称只用于局域网内展示，不影响身份与信任。</div>
+      <input id="net-rename-input" class="net-input" type="text" maxlength="64" placeholder="设备名称">
+      <div class="modal-actions">
+        <button id="net-rename-cancel" class="ghost-btn" type="button">取消</button>
+        <button id="net-rename-ok" class="primary-btn" type="button">保存</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="perm-modal" class="modal hidden">
+    <div class="modal-card">
+      <div id="perm-title" class="modal-title">权限确认</div>
+      <div id="perm-text" class="modal-text"></div>
+      <div class="modal-actions">
+        <button id="perm-deny" class="ghost-btn" type="button">拒绝</button>
+        <button id="perm-allow" class="primary-btn" type="button">允许</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+  <script src="/shell/config.js"></script>
+  <script src="/shell/app.js"></script>
+</body>
+</html>
