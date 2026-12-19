@@ -134,8 +134,9 @@
       "properties": {
         "defaultMode": {
           "type": "string",
-          "enum": ["fullscreen", "panel", "overlay", "background"],
-          "default": "fullscreen"
+          "enum": ["fullscreen", "panel", "overlay", "background", "widget"],
+          "default": "fullscreen",
+          "description": "默认打开方式；widget 表示 web 模块可在 Shell 主页以独立 iframe 小部件嵌入（0.6.0 新增）。"
         },
         "resizable": { "type": "boolean", "default": true },
         "orientation": {
@@ -148,6 +149,39 @@
         "theme": {
           "type": "object",
           "additionalProperties": { "type": "string" }
+        },
+        "widget": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "主页小部件布局配置；仅当 defaultMode 为 widget 且 type 为 web 时生效。",
+          "properties": {
+            "w": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 4,
+              "default": 2,
+              "description": "占用列数（Shell 网格列，默认 2）。"
+            },
+            "h": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 4,
+              "default": 2,
+              "description": "占用行数（Shell 网格行，默认 2）。"
+            },
+            "expandable": {
+              "type": "boolean",
+              "default": true,
+              "description": "是否在 Shell 小部件标题栏显示“展开”按钮并允许全屏打开。"
+            },
+            "refresh": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 86400,
+              "default": 0,
+              "description": "自动重载间隔（秒）；0 表示不自动重载，由模块自行更新。"
+            }
+          }
         }
       }
     },
@@ -297,6 +331,18 @@
     {
       "if": { "properties": { "type": { "enum": ["plugin", "bridge"] } }, "required": ["type"] },
       "then": { "required": ["package", "provider"] }
+    },
+    {
+      "if": {
+        "properties": {
+          "ui": {
+            "properties": { "defaultMode": { "const": "widget" } },
+            "required": ["defaultMode"]
+          }
+        },
+        "required": ["ui"]
+      },
+      "then": { "properties": { "type": { "const": "web" } } }
     }
   ],
   "definitions": {

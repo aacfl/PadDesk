@@ -317,6 +317,8 @@ public final class ModuleServer {
             "  var subscribed = {};\n" +
             "  var pollTimer = null;\n" +
             "  var polling = false;\n" +
+            "  var visible = true;\n" +
+            "  var visListeners = [];\n" +
             "  function call(method, params){\n" +
             "    return new Promise(function(resolve, reject){\n" +
             "      var id = 'rpc-' + (++seq);\n" +
@@ -332,6 +334,11 @@ public final class ModuleServer {
             "  }\n" +
             "  window.addEventListener('message', function(ev){\n" +
             "    var d = ev.data;\n" +
+            "    if (d && d.type === 'paddesk-visibility') {\n" +
+            "      visible = !!d.visible;\n" +
+            "      visListeners.slice().forEach(function(fn){ try { fn(visible); } catch (e) {} });\n" +
+            "      return;\n" +
+            "    }\n" +
             "    if (!d || d.type !== 'paddesk-rpc-result') return;\n" +
             "    var p = pending.get(d.id);\n" +
             "    if (!p) return;\n" +
@@ -409,6 +416,14 @@ public final class ModuleServer {
             "    off: off,\n" +
             "    stream: {\n" +
             "      read: function(streamId){ return call('stream.read', {streamId: streamId}); }\n" +
+            "    },\n" +
+            "    visibility: {\n" +
+            "      isVisible: function(){ return visible; },\n" +
+            "      on: function(handler){\n" +
+            "        if (typeof handler !== 'function') return function(){};\n" +
+            "        visListeners.push(handler);\n" +
+            "        return function(){ var i = visListeners.indexOf(handler); if (i >= 0) visListeners.splice(i, 1); };\n" +
+            "      }\n" +
             "    }\n" +
             "  };\n" +
             "})();\n";

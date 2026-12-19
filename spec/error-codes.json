@@ -25,6 +25,7 @@
     { "code": "PAD-MOD-007", "retryable": false, "message": "模块依赖缺失或被禁用" },
     { "code": "PAD-MOD-008", "retryable": false, "message": "模块与其他模块冲突" },
     { "code": "PAD-MOD-009", "retryable": false, "message": "模块类型暂不支持" },
+    { "code": "PAD-MOD-010", "retryable": false, "message": "模块未声明小部件模式" },
 
     { "code": "PAD-PKG-001", "retryable": false, "message": "模块包结构非法" },
     { "code": "PAD-PKG-002", "retryable": false, "message": "文件哈希校验失败" },

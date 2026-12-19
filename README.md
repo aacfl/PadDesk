@@ -2,7 +2,7 @@
 
 > 把一台 Android 7.1 旧平板变成**可独立安装模块的桌面摆件与设备能力宿主**：框架只负责显示、切换、发现与能力仲裁，所有业务功能都是可插拔的独立模块。
 
-- 当前版本：`0.5.0`（API Level 1，模块清单 Schema v1，规范基线 v1.1）
+- 当前版本：`0.6.0`（API Level 1，模块清单 Schema v1，规范基线 v1.2）
 - 目标设备：希沃 XP22A（Android 7.1.2 / API 25 / 2GB RAM / 非 root / arm64-v8a）
 - 渲染内核：内嵌 Mozilla GeckoView 131（不依赖系统 WebView）
 - 展示页：[`docs/index.html`](docs/index.html)（可本地打开，也可开启 GitHub Pages 分享）
@@ -30,15 +30,16 @@ PadDesk 的做法是**契约先行、核心稳定、能力外置**：
 
 | 维度 | 成果 |
 |---|---|
-| 规范体系 | 4 份正式规范（框架总规范 / 局域网协议 / 设备服务 / 插件 SDK，约 1600 行）+ 3 个机器可校验契约（清单 Schema、权限目录、错误码表） |
-| 框架实现 | 22 个 Java 核心类（约 8000 行）+ 内置 Web Shell（约 1700 行） |
-| 权限与错误码 | 53 项标准权限、12 个错误码域共 62 个标准错误码 |
-| 模块体系 | 支持 `web` / `app` / `plugin` / `bridge` / `theme` 五种模块类型；`web`、`app` 可用，`plugin` 可发现授权与 AIDL 调用 |
-| 局域网运行时 | LAN Protocol v1：发现、TLS 1.2 指纹固定、PIN 配对、双向认证会话、RPC 幂等限流、流通道背压、重连退避 |
+| 规范体系 | 4 份正式规范（框架总规范 / 局域网协议 / 设备服务 / 插件 SDK，约 1800 行）+ 3 个机器可校验契约（清单 Schema、权限目录、错误码表） |
+| 框架实现 | 22 个 Java 核心类（约 8000 行）+ 内置 Web Shell（约 1900 行） |
+| 权限与错误码 | 53 项标准权限、12 个错误码域共 63 个标准错误码 |
+| 模块体系 | 支持 `web` / `app` / `plugin` / `bridge` / `theme` 五种模块类型；`web`、`app` 可用，`plugin` 可发现授权与 AIDL 调用；`web` 模块支持全屏与主页小部件两种展示模式 |
+| 局域网运行时 | LAN Protocol v1：发现、TLS 1.2 指纹固定、PIN 配对、双向认证会话、RPC 幂等限流、流通道背压、重连退避；含局域网 Web 代理能力 `network.webproxy.open` |
 | 设备能力 | 传感器、亮度/自动亮度、MediaProjection 录屏帧流、麦克风 PCM、摄像头预览/拍照、音频播放/录音、编码器查询 |
 | 工具链 | 本机 `paddesk-tool`（env/new/validate/pack/inspect）、模块与插件模板、AIDL 契约、协议测试对端 `lan-test-peer.py` |
 | 示例模块 | `clock`（桌面时钟，web）、`chat`（Chatbox 应用，app）、`macrodeck`（Macro Deck 3 宏键盘面板，web） |
-| 真机验证 | 在 XP22A 上完成配对/重配/撤销、会话认证、RPC、流 pause/resume、平板主动配对 mock-host 验证（`lan-test-peer.py` 11/11 通过） |
+| 主页小部件 | 0.6.0 新增：`ui.defaultMode="widget"`，主页最多嵌入 4 个小部件，支持展开全屏、可见性通知、按需自动重载与差异更新 |
+| 真机验证 | 在 XP22A 上完成配对/重配/撤销、会话认证、RPC、流 pause/resume、平板主动配对 mock-host 验证（`lan-test-peer.py` 11/11 通过）；0.6.0 完成多小部件隔离、展开/返回、可见性、自动重载与超限回退卡片验证 |
 
 ---
 
@@ -78,17 +79,17 @@ PadDesk 的做法是**契约先行、核心稳定、能力外置**：
 
 ---
 
-## 四、规范体系（正式基线 v1.1）
+## 四、规范体系（正式基线 v1.2）
 
 | 文档 | 内容 |
 |---|---|
-| [`docs/FRAMEWORK_SPEC.md`](docs/FRAMEWORK_SPEC.md) | 框架总规范：设计原则、分层架构、命名、模块体系、权限与能力模型、核心服务契约、JS Bridge、插件 ABI、LAN 协议、显示/输入/媒体/亮度/传感器服务、存储、安全、恢复、版本兼容、工程验收、扩展规则、实施路线 |
+| [`docs/FRAMEWORK_SPEC.md`](docs/FRAMEWORK_SPEC.md) | 框架总规范：设计原则、分层架构、命名、模块体系、权限与能力模型、核心服务契约、JS Bridge、主页小部件模式、插件 ABI、LAN 协议、显示/输入/媒体/亮度/传感器服务、存储、安全、恢复、版本兼容、工程验收、扩展规则、实施路线 |
 | [`docs/LAN_PROTOCOL.md`](docs/LAN_PROTOCOL.md) | 局域网协议 v1：发现、设备身份与密钥、PIN 配对状态机、信任存储、会话握手与认证、消息信封与 RPC、流通道、权限映射、错误码与验收 |
 | [`docs/DEVICE_SERVICES.md`](docs/DEVICE_SERVICES.md) | 摄像头、麦克风、屏幕亮度/自动亮度、传感器（加速度/陀螺仪/环境光等）标准调用规范 |
 | [`docs/PLUGIN_SDK.md`](docs/PLUGIN_SDK.md) | 插件 ABI、AIDL 契约、`.pdpkg` 包格式、本机开发/打包/签名流程 |
 | [`spec/manifest.schema.json`](spec/manifest.schema.json) | 模块清单 `manifest.json` v1 的机器可校验 Schema |
 | [`spec/permissions.json`](spec/permissions.json) | 53 项标准权限目录与风险等级 |
-| [`spec/error-codes.json`](spec/error-codes.json) | 12 个域共 62 个统一错误码 |
+| [`spec/error-codes.json`](spec/error-codes.json) | 12 个域共 63 个统一错误码 |
 
 ---
 
@@ -116,7 +117,9 @@ await PadDesk.capability.invoke('network.status', {});  // 需 core.net.lan
 await PadDesk.capability.invoke('network.rpc', { peerId: 'pc-xxxx', method: 'net.echo', params: {} });
 const off = PadDesk.on('core.sensors.data', (payload) => {}); // 订阅事件，返回取消函数
 await PadDesk.stream.read(streamId);                    // 读取录屏/麦克风/摄像头数据块
-PadDesk.home();                                         // 返回框架首页
+PadDesk.home();                                         // 全屏：返回框架首页；小部件：展开为全屏
+const offVis = PadDesk.visibility.on((visible) => {});  // 小部件被遮挡/恢复可见
+PadDesk.visibility.isVisible();                         // 当前是否可见
 ```
 
 ### 5.3 插件体系基础（P2）
@@ -137,6 +140,7 @@ PadDesk.home();                                         // 返回框架首页
 - **RPC**：幂等缓存与速率限制；流通道采用 24 字节帧头，支持 `stream.pause/resume` 背压
 - **管理界面**：“局域网”页支持开关、配对窗口、发现列表、配对确认弹窗、已配对设备连接/撤销/RPC 测试、会话与流统计
 - **事件与能力**：`network.*` 模块能力与 `core.net.*` 事件；明文兼容模式默认关闭
+- **局域网 Web 代理**：`LanWebProxy` 提供受控本机回环代理（固定外壳端口 45890），模块清单声明 `network.hosts/ports/protocols` 并经 `core.net.lan` 授权后，CSP 才放行对应局域网地址
 
 ### 5.5 设备能力运行时（P4，内置过渡实现）
 
@@ -146,7 +150,17 @@ PadDesk.home();                                         // 返回框架首页
 - 占用冲突返回 `PAD-MED-002`；首次使用引导系统权限；运行中通知栏显示麦克风/摄像头/录屏提示
 - 进程内事件总线（`PadDesk.on/off`）与有界字节流通道（Base64 分块）
 
-### 5.6 模块生态与示例
+### 5.6 主页小部件模式（0.6.0）
+
+- **标准先行**：`ui.defaultMode` 新增 `"widget"`；`ui.widget { w, h, expandable, refresh }` 仅 `web` 模块可用，`schemaVersion` 保持 1 向后兼容
+- **宿主行为**：Shell 在模块卡片上方按 `order` 嵌入最多 4 个小部件，超出保留为模块卡片并提示；已有 iframe 按模块 ID 差异更新，不重复重建
+- **隔离不变**：小部件复用网页模块的独立来源、随机令牌、HttpOnly Cookie、CSP 与 Bridge，不新增权限
+- **交互**：支持“展开”按钮进入全屏；`PadDesk.home()` 在全屏中返回首页、在小部件中展开全屏；关闭全屏时若同模块仍有小部件则不销毁模块资源
+- **可见性与刷新**：被全屏/管理页遮挡时 Shell 推送 `paddesk-visibility`，Bridge 提供 `PadDesk.visibility.isVisible/on`；`refresh` 仅在可见时按最小 10 秒间隔自动重载
+- **多 iframe 路由**：RPC 与 `home()` 按 `event.source` 映射到 `{moduleId, origin, mode}` 并校验 `event.origin`，不信任模块自报身份
+- **错误码**：`/api/open?id=<id>&mode=widget` 对未声明小部件的模块返回 `PAD-MOD-010`，非法 `mode` 返回 `PAD-MOD-002`
+
+### 5.7 模块生态与示例
 
 | 模块 | 类型 | 说明 |
 |---|---|---|
@@ -263,10 +277,10 @@ python3 tools/lan-test-peer.py --help
 
 ## 九、分阶段实施路线与当前状态
 
-| 阶段 | 内容 | 状态（0.5.0） |
+| 阶段 | 内容 | 状态（0.6.0） |
 |---|---|---|
-| P0 规范 | 总规范 + 清单 Schema + 权限/错误码表 + LAN/设备/插件详细规范 | 已完成（v1.1） |
-| P1 核心加固 | 清单校验/版本兼容、模块来源隔离、Bridge 令牌、权限管理、存储、日志/诊断、崩溃恢复 | 已完成 |
+| P0 规范 | 总规范 + 清单 Schema + 权限/错误码表 + LAN/设备/插件详细规范 + 小部件模式规范 | 已完成（v1.2） |
+| P1 核心加固 | 清单校验/版本兼容、模块来源隔离、Bridge 令牌、权限管理、存储、日志/诊断、崩溃恢复、主页小部件模式 | 已完成 |
 | P2 插件体系 | 插件 APK 发现/绑定、AIDL 接口、能力注册、前台服务、权限审计 | 基础完成；独立前台服务与插件崩溃重绑待补 |
 | P3 网络与设备 | NetworkService、PeerManager、LAN 协议、发现/配对/TLS、流通道、重连 | 已完成基础运行时；副屏/控制栏等业务插件待基于该标准开发 |
 | P4 显示/输入/媒体 | Display/Input/Media/SensorService、亮度、录屏、无障碍输入、副屏示例 | 部分完成；无障碍输入注入与硬件能力插件化待实现 |

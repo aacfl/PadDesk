@@ -120,6 +120,36 @@ def validate_manifest(mod_dir, manifest):
                 if not isinstance(cv, str) or not SEMVER_RE.match(cv):
                     errs.append(("PAD-MOD-002", f"provides.version must be SemVer for {cid}"))
 
+    ui = manifest.get("ui")
+    if ui is not None:
+        if not isinstance(ui, dict):
+            errs.append(("PAD-MOD-002", "ui must be an object"))
+        else:
+            mode = ui.get("defaultMode", "fullscreen")
+            if mode not in ("fullscreen", "panel", "overlay", "background", "widget"):
+                errs.append(("PAD-MOD-002", "ui.defaultMode must be fullscreen/panel/overlay/background/widget"))
+            if mode == "widget" and mtype != "web":
+                errs.append(("PAD-MOD-002", "ui.defaultMode=widget is only supported for web modules"))
+            widget = ui.get("widget")
+            if widget is not None:
+                if not isinstance(widget, dict):
+                    errs.append(("PAD-MOD-002", "ui.widget must be an object"))
+                else:
+                    for key in ("w", "h"):
+                        if key in widget:
+                            v = widget[key]
+                            if not isinstance(v, int) or isinstance(v, bool) or not (1 <= v <= 4):
+                                errs.append(("PAD-MOD-002", f"ui.widget.{key} must be an integer 1..4"))
+                    if "expandable" in widget and not isinstance(widget["expandable"], bool):
+                        errs.append(("PAD-MOD-002", "ui.widget.expandable must be boolean"))
+                    if "refresh" in widget:
+                        v = widget["refresh"]
+                        if not isinstance(v, int) or isinstance(v, bool) or not (0 <= v <= 86400):
+                            errs.append(("PAD-MOD-002", "ui.widget.refresh must be an integer 0..86400"))
+                    unknown = set(widget.keys()) - {"w", "h", "expandable", "refresh"}
+                    if unknown:
+                        errs.append(("PAD-MOD-002", f"ui.widget has unknown fields: {sorted(unknown)}"))
+
     # Type-specific rules mirroring spec/manifest.schema.json allOf.
     if mtype in ("web", "theme"):
         entry = manifest.get("entry")

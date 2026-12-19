@@ -173,7 +173,7 @@
 
 <main>
   <div class="wrap hero">
-    <span class="badge"><span class="dot"></span> 规范基线 v1.1 · 运行时 0.5.0 · 真机验证通过</span>
+    <span class="badge"><span class="dot"></span> 规范基线 v1.2 · 运行时 0.6.0 · 真机验证通过</span>
     <h1>PadDesk<br>旧平板模块化能力宿主框架</h1>
     <p class="lead">
       面向 Android 7.1 旧平板的独立模块框架：框架只负责显示、切换、发现与能力仲裁，
@@ -181,14 +181,14 @@
       为后续副屏、控制栏、局域网设备、语音与媒体能力提供统一接入标准。
     </p>
     <div class="hero-actions">
-      <a class="btn primary" href="../" id="repoLink">查看源码仓库</a>
+      <a class="btn primary" href="https://github.com/aacfl/PadDesk" id="repoLink">查看源码仓库</a>
       <a class="btn" href="#arch">了解框架架构</a>
       <a class="btn" href="FRAMEWORK_SPEC.md">阅读框架规范</a>
     </div>
     <div class="stats">
       <div class="stat"><b>4 + 3</b><span>正式规范文档 + 机器可校验契约</span></div>
       <div class="stat"><b>53</b><span>标准权限（默认拒绝，逐项授权）</span></div>
-      <div class="stat"><b>62</b><span>统一错误码，覆盖 12 个域</span></div>
+      <div class="stat"><b>63</b><span>统一错误码，覆盖 12 个域</span></div>
       <div class="stat"><b>5</b><span>模块类型：web / app / plugin / bridge / theme</span></div>
     </div>
   </div>
@@ -264,18 +264,18 @@
 
   <section id="spec">
     <div class="wrap">
-      <h2>规范体系（正式基线 v1.1）</h2>
+      <h2>规范体系（正式基线 v1.2）</h2>
       <p class="sub">规范先行：所有后续功能按统一契约接入，不把临时逻辑写进框架核心。</p>
       <table>
         <thead><tr><th>文档 / 契约</th><th>内容</th></tr></thead>
         <tbody>
-          <tr><td><a href="FRAMEWORK_SPEC.md">FRAMEWORK_SPEC.md</a></td><td>框架总规范：设计原则、分层架构、模块体系与生命周期、权限与能力模型、核心服务契约、JS Bridge、插件 ABI、LAN 协议、设备服务、存储、安全、恢复、版本兼容、验收标准、扩展规则、实施路线</td></tr>
+          <tr><td><a href="FRAMEWORK_SPEC.md">FRAMEWORK_SPEC.md</a></td><td>框架总规范：设计原则、分层架构、模块体系与生命周期、权限与能力模型、核心服务契约、JS Bridge、主页小部件模式、插件 ABI、LAN 协议、设备服务、存储、安全、恢复、版本兼容、验收标准、扩展规则、实施路线</td></tr>
           <tr><td><a href="LAN_PROTOCOL.md">LAN_PROTOCOL.md</a></td><td>局域网协议 v1：UDP/NSD 发现、设备身份与密钥、PIN 配对状态机、信任存储、两轮会话认证、消息信封与 RPC、流通道、权限映射、错误码</td></tr>
           <tr><td><a href="DEVICE_SERVICES.md">DEVICE_SERVICES.md</a></td><td>摄像头、麦克风、屏幕亮度/自动亮度、传感器（加速度/陀螺仪/环境光等）标准调用规范</td></tr>
           <tr><td><a href="PLUGIN_SDK.md">PLUGIN_SDK.md</a></td><td>插件 ABI、AIDL 契约、<code>.pdpkg</code> 包格式、本机开发/打包/签名流程</td></tr>
           <tr><td><code>spec/manifest.schema.json</code></td><td>模块清单 <code>manifest.json</code> v1 的机器可校验 Schema</td></tr>
           <tr><td><code>spec/permissions.json</code></td><td>53 项标准权限目录与风险等级</td></tr>
-          <tr><td><code>spec/error-codes.json</code></td><td>12 个域共 62 个统一错误码</td></tr>
+          <tr><td><code>spec/error-codes.json</code></td><td>12 个域共 63 个统一错误码</td></tr>
         </tbody>
       </table>
     </div>
@@ -284,17 +284,28 @@
   <section id="features">
     <div class="wrap">
       <h2>核心能力与实现进度</h2>
-      <p class="sub">22 个 Java 核心类（约 8000 行）+ 内置 Web Shell（约 1700 行），在 XP22A 真机验证。</p>
+      <p class="sub">22 个 Java 核心类（约 8000 行）+ 内置 Web Shell（约 1900 行），在 XP22A 真机验证。</p>
       <div class="grid g2">
         <div class="card">
           <h3>核心加固 <span class="tag ok">P1 已完成</span></h3>
           <ul>
             <li>清单校验与版本兼容（minFramework / minApiLevel / schemaVersion）</li>
             <li>每模块独立来源：随机令牌 + HttpOnly Cookie + CSP + 沙箱 iframe</li>
-            <li>JS Bridge：info / config / capability / home / on / off / stream.read</li>
+            <li>JS Bridge：info / config / capability / home / visibility / on / off / stream.read</li>
             <li>权限默认拒绝、授权弹窗与持久化</li>
             <li>模块私有原子配置存储、环形日志、审计日志、诊断页</li>
             <li>GeckoView 会话崩溃自动恢复、沉浸式全屏、开机自启</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h3>主页小部件模式 <span class="tag ok">0.6.0 已完成</span></h3>
+          <ul>
+            <li><code>ui.defaultMode="widget"</code> + <code>ui.widget { w, h, expandable, refresh }</code>，仅 web 模块可用</li>
+            <li>Shell 主页模块卡片上方最多嵌入 4 个小部件，按 order 排序，超出保留为卡片</li>
+            <li>复用独立来源、令牌、CSP 与 Bridge；差异更新不重建已有 iframe</li>
+            <li>支持“展开”全屏、<code>PadDesk.home()</code> 双语义、<code>PadDesk.visibility</code> 可见性通知</li>
+            <li>按需自动重载（最小 10 秒、仅可见时触发）；多 iframe RPC 按来源窗口路由</li>
+            <li>未声明小部件返回 <code>PAD-MOD-010</code>；真机验证多小部件隔离与超限回退</li>
           </ul>
         </div>
         <div class="card">
@@ -317,6 +328,7 @@
             <li>两轮 hello/welcome 会话认证、心跳与退避重连</li>
             <li>RPC 幂等缓存与限流；24 字节帧头流通道与 pause/resume 背压</li>
             <li>信任存储与私有 secrets 分离，明文兼容模式默认关闭</li>
+            <li>LanWebProxy 受控局域网 Web 代理（固定外壳端口 45890），按清单与授权放行 CSP</li>
             <li>真机验证配对/重配/撤销、RPC、流背压、主动配对 mock-host（11/11）</li>
           </ul>
         </div>
@@ -371,10 +383,10 @@
   <section id="roadmap">
     <div class="wrap">
       <h2>分阶段实施路线</h2>
-      <p class="sub">当前 0.5.0：P0–P1 完成，P2 基础、P3 局域网运行时、P4 部分运行时完成。</p>
+      <p class="sub">当前 0.6.0：P0–P1 完成（含主页小部件模式），P2 基础、P3 局域网运行时、P4 部分运行时完成。</p>
       <div class="timeline">
-        <div class="step"><span class="p">P0</span><span class="d"><b>规范基线</b>总规范 + 清单 Schema + 权限/错误码表 + LAN/设备/插件详细规范</span><span class="tag ok">已完成</span></div>
-        <div class="step"><span class="p">P1</span><span class="d"><b>核心加固</b>清单校验、来源隔离、Bridge 令牌、权限管理、存储、日志诊断、崩溃恢复</span><span class="tag ok">已完成</span></div>
+        <div class="step"><span class="p">P0</span><span class="d"><b>规范基线</b>总规范 + 清单 Schema + 权限/错误码表 + LAN/设备/插件详细规范 + 小部件模式规范</span><span class="tag ok">已完成</span></div>
+        <div class="step"><span class="p">P1</span><span class="d"><b>核心加固</b>清单校验、来源隔离、Bridge 令牌、权限管理、存储、日志诊断、崩溃恢复、主页小部件模式</span><span class="tag ok">已完成</span></div>
         <div class="step"><span class="p">P2</span><span class="d"><b>插件体系</b>插件发现/绑定、AIDL 接口、能力注册、前台服务、权限审计</span><span class="tag part">基础完成</span></div>
         <div class="step"><span class="p">P3</span><span class="d"><b>网络与设备</b>发现/配对/TLS/会话/RPC/流通道/重连；副屏与控制栏业务插件</span><span class="tag ok">运行时完成</span></div>
         <div class="step"><span class="p">P4</span><span class="d"><b>显示 / 输入 / 媒体</b>传感器、亮度、录屏、音视频流；无障碍输入注入与插件化</span><span class="tag part">部分完成</span></div>

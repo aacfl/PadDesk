@@ -540,6 +540,19 @@ public final class LocalServer {
             sendError(socket, 404, "PAD-MOD-004", "module entry missing", false, null);
             return;
         }
+        String mode = queryParam(query, "mode");
+        if (mode.isEmpty()) mode = "fullscreen";
+        if (!"fullscreen".equals(mode) && !"widget".equals(mode)) {
+            sendError(socket, 400, "PAD-MOD-002", "invalid open mode: " + mode, false, null);
+            return;
+        }
+        if ("widget".equals(mode)) {
+            JSONObject ui = item.optJSONObject("ui");
+            if (ui == null || !"widget".equals(ui.optString("defaultMode", ""))) {
+                sendError(socket, 400, "PAD-MOD-010", "module does not declare widget mode", false, null);
+                return;
+            }
+        }
         String dir = item.optString("dir");
         String entry = item.optString("entry", "index.html");
         File root = new File(ModuleStore.modulesDir(), dir);
@@ -552,12 +565,13 @@ public final class LocalServer {
                 moduleServers.put(dir, server);
             }
         }
-        LogService.i(TAG, "open module " + id + " origin=" + server.getOrigin());
+        LogService.i(TAG, "open module " + id + " mode=" + mode + " origin=" + server.getOrigin());
         JSONObject res = new JSONObject();
         res.put("ok", true);
         res.put("url", server.getEntryUrl());
         res.put("origin", server.getOrigin());
         res.put("moduleId", id);
+        res.put("mode", mode);
         sendJson(socket, 200, res);
     }
 

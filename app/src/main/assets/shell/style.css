@@ -158,6 +158,7 @@ body {
   display: flex;
   flex-direction: column;
   gap: 16px;
+  overflow: hidden;
 }
 
 .section-head {
@@ -188,12 +189,81 @@ body {
 }
 
 .grid {
+  flex: 1;
+  min-height: 0;
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
   gap: 16px;
   overflow-y: auto;
   padding: 2px 2px 12px;
   align-content: start;
+}
+
+.widgets-section {
+  flex: none;
+  max-height: 46vh;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-right: 2px;
+}
+
+.widgets-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.widget-card {
+  grid-column: span var(--widget-w, 2);
+  align-self: start;
+  border-radius: 16px;
+  border: 1px solid var(--border);
+  background: rgba(18, 27, 45, 0.86);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.widget-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  border-bottom: 1px solid rgba(120, 180, 255, 0.1);
+  background: rgba(11, 19, 34, 0.9);
+}
+
+.widget-title {
+  font-size: 13px;
+  font-weight: 650;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.widget-expand {
+  flex: none;
+  padding: 4px 9px;
+  font-size: 11.5px;
+  border-radius: 8px;
+}
+
+.widget-body {
+  height: calc(var(--widget-h, 2) * 118px - 36px);
+  min-height: 80px;
+}
+
+.widget-frame {
+  width: 100%;
+  height: 100%;
+  border: 0;
+  background: #050810;
+  display: block;
 }
 
 .card {
@@ -625,4 +695,6 @@ body {
   .brand-name { font-size: 21px; }
   .brand-sub { font-size: 11.5px; }
   .grid { grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); }
+  .widgets-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .widget-card { grid-column: span 2; }
 }

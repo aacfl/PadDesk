@@ -1,7 +1,7 @@
 # PadDesk 框架标准规范（Framework Specification）
 
-- 文档版本：1.1
-- 目标框架版本：0.5.x（规范先行，运行时逐步对齐；P4 接口先标准化）
+- 文档版本：1.2
+- 目标框架版本：0.6.x（规范先行，运行时逐步对齐；P4 接口先标准化）
 - 适用设备：希沃 XP22A（Android 7.1.2 / API 25，2GB RAM，非 root），同时为后续 Android 版本保留迁移边界
 - 状态：正式基线规范。后续任何模块、插件、原生能力、局域网设备、副屏/输入/媒体/传感器功能都以此为准。
 - 配套详细规范：
@@ -135,7 +135,7 @@ PadDesk 的定位不是“一个写死的桌面应用”，而是一个**可长�
 - **权限**：`permissions`（权限 ID 数组）
 - **能力**：`provides`（提供的能力及版本）、`requires`（依赖的能力，可选/必需）
 - **依赖与冲突**：`dependencies`、`conflicts`
-- **界面**：`ui`（默认窗口模式、方向、可缩放、主题变量）
+- **界面**：`ui`（默认窗口模式、方向、可缩放、主题变量、小部件布局 `widget`）
 - **网络**：`network`（localhost/lan/internet、监听、发现、主机、端口、协议）
 - **后台**：`background`（模式、前台服务、唤醒锁、开机启动）
 - **存储**：`storage`（外部读写、配额）
@@ -168,6 +168,48 @@ discovered → validating → installed → disabled/enabled
 - 依赖缺失且非 optional → 模块不可启用并给出缺失列表。
 - 冲突声明同时启用 → 拒绝后启用者并提示。
 - 升级模块时保留私有数据；若声明了数据迁移脚本/版本，框架在启用前执行并支持失败回滚。
+
+### 4.6 小部件模式（Widget，0.6.0）
+
+小部件不是新的模块类型，而是 `web` 模块的一种宿主展示方式：模块仍然是带 `entry` 的网页模块，继续使用独立的隔离来源、令牌、CSP、沙箱 iframe 与 `PadDesk` Bridge，不新增权限、不改变安全边界。
+
+#### 清单声明
+
+```json
+{
+  "type": "web",
+  "entry": "index.html",
+  "ui": {
+    "defaultMode": "widget",
+    "widget": { "w": 2, "h": 2, "expandable": true, "refresh": 0 }
+  }
+}
+```
+
+| 字段 | 类型 | 默认 | 说明 |
+|---|---|---|---|
+| `ui.defaultMode` | string | `fullscreen` | 增加 `"widget"`：允许在 Shell 主页以小部件 iframe 嵌入；仅 `web` 模块有效。 |
+| `ui.widget.w` | integer 1–4 | 2 | 占用 Shell 网格列数，超出按 1–4 夹取。 |
+| `ui.widget.h` | integer 1–4 | 2 | 占用 Shell 网格行数，超出按 1–4 夹取。 |
+| `ui.widget.expandable` | boolean | true | 是否显示“展开”按钮并允许进入全屏模块视图。 |
+| `ui.widget.refresh` | integer 0–86400 | 0 | 自动重载间隔（秒）；0 表示不自动重载，由模块自行更新；最小生效值 10 秒。 |
+
+规则：
+
+- 只有 `type=web`、`compatible=true`、`runtimeSupported=true`、`installed=true` 且 `ui.defaultMode="widget"` 的模块才作为小部件嵌入；其他模块（含 app/plugin/bridge/theme）即使声明 `widget` 也忽略并继续按卡片展示，工具链校验会报 `PAD-MOD-002`。
+- `ui.widget` 缺省或字段缺失时使用上表默认值；框架对越界值夹取而不是崩溃。
+- 小部件模块仍保留普通模块卡片：点击卡片或“展开”进入全屏模块视图。
+
+#### 宿主（Shell）行为
+
+- Shell 主页在模块卡片网格上方提供 `#widgets` 小部件区域；按清单 `order` 排序，最多同时嵌入 `MAX_WIDGETS=4` 个（2GB 设备资源预算），超出部分保留为卡片并在计数中提示。
+- 小部件通过 `/api/open?id=<id>&mode=widget` 获取隔离来源；全屏通过 `/api/open?id=<id>&mode=fullscreen`（不带 `mode` 时等价 `fullscreen`）。`/api/open` 返回 `mode` 字段；对未声明 `defaultMode=widget` 的模块请求 `mode=widget` 返回 `PAD-MOD-010`。
+- 小部件区域按模块 ID 做差异更新：模块列表未变化时不重建 iframe；新增/移除只影响对应小部件，避免整页刷新造成资源浪费。
+- Shell 为每个小部件 iframe 单独记录 `moduleId/origin`，所有 `PadDesk` RPC 与 `home()` 消息都按消息来源窗口（`event.source`）+ `event.origin` 路由到对应模块，禁止使用模块自报的 `moduleId`；多个小部件及全屏模块可同时存在。
+- `PadDesk.home()` 语义：在全屏模块视图中调用 → 返回框架首页；在小部件中调用 → 展开为全屏模块视图。
+- 可见性：当 Shell 被全屏模块或管理页（局域网/插件/诊断）遮挡时，Shell 向小部件 iframe 发送 `{type:"paddesk-visibility", visible:false}`，返回首页时发送 `visible:true`；小部件通过 `PadDesk.visibility.on(handler)` 监听、`PadDesk.visibility.isVisible()` 查询，用于暂停高频轮询/动画。`refresh>0` 的自动重载仅在可见时执行。
+- 关闭全屏模块时，如果同一模块仍作为小部件存在，Shell 不调用 `/api/module/close`，避免清理小部件仍在使用的模块事件/会话资源。
+- 小部件与全屏模块共享同一模块私有配置（`PadDesk.config`）与权限授权记录。
 
 ---
 
@@ -321,6 +363,8 @@ await PadDesk.invoke("net.lan.discover", { timeoutMs: 3000 });
 - 事件订阅需 `core.events.subscribe` 权限；只允许订阅声明过的主题或公共主题。
 - Bridge 不支持同步阻塞调用；长任务必须返回任务 ID 并通过事件/流上报。
 - 传输二进制数据使用 `ArrayBuffer`/分块流接口，不塞入 JSON。
+- `PadDesk.home()`：全屏模块中返回框架首页；小部件中展开为全屏模块视图（0.6.0）。
+- 可见性：`PadDesk.visibility.on(handler)` / `PadDesk.visibility.isVisible()` 用于小部件感知是否被全屏模块或管理页遮挡，便于暂停轮询/动画（0.6.0）。
 
 ### 7.2 内部事件总线
 
@@ -505,7 +549,7 @@ await PadDesk.invoke("net.lan.discover", { timeoutMs: 3000 });
 - **开机与桌面**：可选设为默认桌面/开机自启；启动后恢复上次状态（若配置允许）；全屏沉浸、屏幕常亮、返回键语义标准化。
 - **网络恢复**：Wi-Fi 切换/断网/休眠唤醒后自动重新发现与重连；离线状态 UI 明确。
 - **存储/权限异常**：存储满、权限被撤销、模块目录被删除时返回标准错误并可恢复。
-- **资源预算（2GB 设备基线）**：框架主进程目标 < 120MB PSS；同时仅允许有限个活动 Gecko 模块视图（建议 1 个前台 + 预加载策略可配置）；媒体/录屏会话默认单路；后台任务必须声明并可被系统/用户限制。
+- **资源预算（2GB 设备基线）**：框架主进程目标 < 120MB PSS；同时仅允许有限个活动 Gecko 模块视图（建议 1 个前台 + 预加载策略可配置；主页小部件最多同时嵌入 4 个，超出保留为卡片）；媒体/录屏会话默认单路；后台任务必须声明并可被系统/用户限制。
 - **诊断**：环形日志（默认 2MB/模块 + 2MB 核心）、错误码、健康状态、能力列表、网络会话、导出诊断包。
 
 ---
@@ -521,7 +565,7 @@ await PadDesk.invoke("net.lan.discover", { timeoutMs: 3000 });
   - 同一 `apiLevel` 内只新增可选字段/方法/权限，不改变已有语义。
   - 废弃能力先标记 `deprecated` 至少一个小版本周期，再移除。
   - 框架升级不得删除模块私有数据；迁移失败可回滚。
-- **清单演进**：新增字段必须可选或有默认值；未知 `x-*` 字段保留；`schemaVersion` 升级提供迁移器。
+- **清单演进**：新增字段必须可选或有默认值；未知 `x-*` 字段保留；`schemaVersion` 升级提供迁移器。0.6.0 新增的 `ui.defaultMode="widget"` 与 `ui.widget` 为可选增量，保持 `schemaVersion=1`；旧框架忽略未知 `ui` 值并按普通卡片展示。
 
 ---
 
@@ -565,10 +609,10 @@ await PadDesk.invoke("net.lan.discover", { timeoutMs: 3000 });
 
 ## 15. 分阶段实施路线（与当前实现对照）
 
-| 阶段 | 内容 | 当前状态（0.5.0：P0–P1 完成，P2 基础、P3 局域网运行时与 P4 部分运行时完成，规范 v1.1） |
+| 阶段 | 内容 | 当前状态（0.6.0：P0–P1 完成，P2 基础、P3 局域网运行时、P4 部分运行时与主页小部件模式完成，规范 v1.2） |
 |---|---|---|
-| P0 规范 | 本文档 + manifest Schema + 权限/错误码表 + LAN/设备/插件详细规范 | 已完成（规范 v1.1：新增 `LAN_PROTOCOL.md`、`DEVICE_SERVICES.md`、`PLUGIN_SDK.md`；权限/错误码目录同步扩展） |
-| P1 核心加固 | 清单校验/版本兼容、每模块独立来源与沙箱、Bridge 令牌、权限管理、配置/状态存储、日志/诊断、崩溃恢复、全屏/默认桌面/开机自启 | 已完成：随机令牌核心 API、每模块独立本地来源 + CSP + 沙箱 iframe、JS Bridge、权限默认拒绝/弹窗/持久化、模块原子配置存储、环形日志与诊断页、GeckoView 会话崩溃恢复、沉浸式全屏、开机自启接收器、清单兼容校验 |
+| P0 规范 | 本文档 + manifest Schema + 权限/错误码表 + LAN/设备/插件详细规范 | 已完成（规范 v1.2：新增 `LAN_PROTOCOL.md`、`DEVICE_SERVICES.md`、`PLUGIN_SDK.md` 与 0.6.0 小部件模式标准；权限/错误码目录同步扩展） |
+| P1 核心加固 | 清单校验/版本兼容、每模块独立来源与沙箱、Bridge 令牌、权限管理、配置/状态存储、日志/诊断、崩溃恢复、全屏/默认桌面/开机自启、主页小部件宿主 | 已完成：随机令牌核心 API、每模块独立本地来源 + CSP + 沙箱 iframe、JS Bridge、权限默认拒绝/弹窗/持久化、模块原子配置存储、环形日志与诊断页、GeckoView 会话崩溃恢复、沉浸式全屏、开机自启接收器、清单兼容校验；0.6.0 新增小部件模式（`ui.defaultMode=widget`、`ui.widget`、`/api/open?mode=widget`、多 iframe RPC 路由、可见性通知、最多 4 个小部件与差异更新） |
 | P2 插件体系 | 插件 APK 发现/绑定、AIDL 接口、能力注册、前台服务、权限审计 | 基础已完成：插件 APK 发现与清单校验、首次安装授权确认与持久化、AIDL 绑定与能力调用、权限/能力/插件审计（`audit.log`）、插件管理页；独立前台服务与插件崩溃/重绑完善待补 |
 | P3 网络与设备 | NetworkService、PeerManager、LAN 协议、发现/配对/TLS、流通道、重连 | 已完成基础运行时：UDP 45892 + NSD 发现、TLS 1.2 + 自签证书/指纹固定、PIN 配对与确认/锁定/过期/撤销、信任与密钥存储、两轮会话握手/心跳/退避重连、RPC 幂等与限流、24 字节帧头流通道与背压、明文兼容模式（默认关闭）、`network.*` 模块能力与 `core.net.*` 事件、局域网管理页与审计；副屏/控制栏等具体业务插件待后续基于该标准开发 |
 | P4 显示/输入/媒体 | DisplayService/InputService/MediaService/SensorService、亮度/自动亮度、录屏插件、无障碍输入插件、副屏/控制栏示例 | 部分完成：内置 SensorService（可用性/订阅/读取）、DisplayService（窗口/系统/自动亮度、MediaProjection 录屏 JPEG 帧流）、MediaService（麦克风/摄像头预览与拍照/播放/录音/编码器查询）、事件总线与字节流通道、前台活动通知；无障碍输入注入与硬件能力插件化待实现 |
@@ -586,6 +630,7 @@ await PadDesk.invoke("net.lan.discover", { timeoutMs: 3000 });
 - **存储**：当前 `/sdcard/PadDesk` 适用于这台 Android 7 平板；未来迁移由 `StorageProvider` 抽象承接。
 - **局域网安全**：默认要求配对令牌；明文/TLS 策略可配置，但禁止未认证设备直接调用敏感能力。
 - **模块信任**：用户手动放入的模块视为 local 信任级，敏感权限逐项确认；不承诺沙箱能抵御内核级攻击，但保证框架 API 层面的权限边界。
+- **小部件资源**：主页同时最多嵌入 4 个小部件（按 `order` 取前 4 个，其余保留为卡片）；小部件与全屏模块共用同一个 Gecko 会话进程，长时间常驻会占用内存，模块应通过 `PadDesk.visibility` 在不可见时暂停轮询；`ui.widget.refresh` 最小生效 10 秒且仅可见时触发。
 
 ---
 

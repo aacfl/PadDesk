@@ -9,6 +9,11 @@
   const moduleView = $("module-view");
   const moduleFrame = $("module-frame");
   const moduleTitle = $("module-title");
+  const widgetsSection = $("widgets-section");
+  const widgetsEl = $("widgets");
+  const widgetCountEl = $("widget-count");
+  const MAX_WIDGETS = 4;
+  const widgetEntries = new Map();
   const toastEl = $("toast");
   let toastTimer = null;
   let currentModule = null;
@@ -75,7 +80,179 @@
     return (item.name || "M").trim().slice(0, 2).toUpperCase();
   }
 
+  function widgetConfig(item) {
+    const ui = item.ui || {};
+    const w = ui.widget || {};
+    const clampInt = (v, min, max, def) => {
+      const n = Number(v);
+      return Number.isFinite(n) ? Math.min(max, Math.max(min, Math.round(n))) : def;
+    };
+    return {
+      w: clampInt(w.w, 1, 4, 2),
+      h: clampInt(w.h, 1, 4, 2),
+      expandable: w.expandable !== false,
+      refresh: clampInt(w.refresh, 0, 86400, 0)
+    };
+  }
+
+  function isWidgetModule(item) {
+    return !!(item && item.type === "web" && item.installed
+      && item.compatible !== false && item.runtimeSupported !== false
+      && item.ui && item.ui.defaultMode === "widget");
+  }
+
+  async function loadWidgetUrl(entry, reload) {
+    try {
+      const res = await apiGet("/api/open?id=" + encodeURIComponent(entry.item.id) + "&mode=widget");
+      if (!res || res.ok === false || !res.url) {
+        toast("小部件加载失败：" + errorMessage(res));
+        return;
+      }
+      entry.origin = res.origin || new URL(res.url).origin;
+      entry.frame.src = reload ? res.url + "&_r=" + Date.now() : res.url;
+    } catch (err) {
+      toast("小部件加载失败：" + err.message);
+    }
+  }
+
+  function applyWidgetConfig(entry, item) {
+    const cfg = widgetConfig(item);
+    entry.wrap.style.setProperty("--widget-w", String(cfg.w));
+    entry.wrap.style.setProperty("--widget-h", String(cfg.h));
+    entry.titleEl.textContent = item.name || item.id;
+    if (entry.expandBtn) entry.expandBtn.classList.toggle("hidden", !cfg.expandable);
+    if (entry.timer) {
+      clearInterval(entry.timer);
+      entry.timer = null;
+    }
+    if (cfg.refresh > 0) {
+      const sec = Math.max(10, cfg.refresh);
+      entry.timer = setInterval(() => {
+        if (!entry.visible || document.hidden) return;
+        loadWidgetUrl(entry, true);
+      }, sec * 1000);
+    }
+  }
+
+  function createWidget(item) {
+    const wrap = document.createElement("div");
+    wrap.className = "widget-card";
+    const head = document.createElement("div");
+    head.className = "widget-head";
+    const title = document.createElement("div");
+    title.className = "widget-title";
+    title.textContent = item.name || item.id;
+    head.appendChild(title);
+    const body = document.createElement("div");
+    body.className = "widget-body";
+    const frame = document.createElement("iframe");
+    frame.className = "widget-frame";
+    frame.title = "widget-" + item.id;
+    frame.setAttribute("sandbox", "allow-scripts allow-same-origin allow-forms allow-modals");
+    body.appendChild(frame);
+    wrap.appendChild(head);
+    wrap.appendChild(body);
+    const entry = {
+      item, origin: "", frame, wrap, titleEl: title, expandBtn: null,
+      timer: null, visible: true, visibleSynced: false
+    };
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "ghost-btn widget-expand";
+    btn.textContent = "展开";
+    btn.addEventListener("click", () => openWeb(entry.item));
+    head.appendChild(btn);
+    entry.expandBtn = btn;
+    frame.addEventListener("load", () => {
+      if (!entry.origin || !frame.contentWindow) return;
+      try {
+        frame.contentWindow.postMessage({ type: "paddesk-visibility", visible: entry.visible }, entry.origin);
+      } catch (err) {
+        // ignore
+      }
+    });
+    applyWidgetConfig(entry, item);
+    loadWidgetUrl(entry, false);
+    return entry;
+  }
+
+  function destroyWidget(id) {
+    const entry = widgetEntries.get(id);
+    if (!entry) return;
+    if (entry.timer) clearInterval(entry.timer);
+    entry.timer = null;
+    try { entry.frame.src = "about:blank"; } catch (err) {}
+    if (entry.wrap && entry.wrap.parentNode) entry.wrap.parentNode.removeChild(entry.wrap);
+    widgetEntries.delete(id);
+  }
+
+  function renderWidgets(list) {
+    const candidates = list.filter(isWidgetModule);
+    const active = candidates.slice(0, MAX_WIDGETS);
+    const activeIds = new Set(active.map((i) => i.id));
+    Array.from(widgetEntries.keys()).forEach((id) => {
+      if (!activeIds.has(id)) destroyWidget(id);
+    });
+    if (!active.length) {
+      widgetsSection.classList.add("hidden");
+      widgetCountEl.textContent = "";
+      return;
+    }
+    widgetsSection.classList.remove("hidden");
+    widgetCountEl.textContent = "共 " + candidates.length + " 个小部件"
+      + (candidates.length > active.length ? " · 最多显示 " + MAX_WIDGETS + " 个，其余保留为卡片" : "");
+    active.forEach((item) => {
+      let entry = widgetEntries.get(item.id);
+      if (!entry) {
+        entry = createWidget(item);
+        widgetEntries.set(item.id, entry);
+        widgetsEl.appendChild(entry.wrap);
+      } else {
+        entry.item = item;
+        applyWidgetConfig(entry, item);
+      }
+    });
+  }
+
+  function overlaysOpen() {
+    return !moduleView.classList.contains("hidden")
+      || !$("network-view").classList.contains("hidden")
+      || !$("plugins-view").classList.contains("hidden")
+      || !$("diag-view").classList.contains("hidden");
+  }
+
+  function syncWidgetVisibility() {
+    const visible = !overlaysOpen();
+    widgetEntries.forEach((entry) => {
+      if (entry.visibleSynced && entry.visible === visible) return;
+      entry.visible = visible;
+      entry.visibleSynced = true;
+      const win = entry.frame && entry.frame.contentWindow;
+      if (win && entry.origin) {
+        try {
+          win.postMessage({ type: "paddesk-visibility", visible }, entry.origin);
+        } catch (err) {
+          // ignore
+        }
+      }
+    });
+  }
+
+  function findFrameEntry(source) {
+    if (!source) return null;
+    if (currentModule && moduleFrame.contentWindow === source) {
+      return { item: currentModule, origin: expectedModuleOrigin, frame: moduleFrame, mode: "fullscreen" };
+    }
+    for (const entry of widgetEntries.values()) {
+      if (entry.frame && entry.frame.contentWindow === source) {
+        return { item: entry.item, origin: entry.origin, frame: entry.frame, mode: "widget", widget: entry };
+      }
+    }
+    return null;
+  }
+
   function renderModules(list) {
+    renderWidgets(list);
     modulesEl.innerHTML = "";
     $("module-count").textContent = "共 " + list.length + " 个模块 · 点击卡片打开";
     if (!list.length) {
@@ -239,6 +416,7 @@
       moduleTitle.textContent = item.name;
       moduleFrame.src = res.url;
       moduleView.classList.remove("hidden");
+      syncWidgetVisibility();
     } catch (err) {
       toast("打开失败：" + err.message);
     }
@@ -270,16 +448,17 @@
     moduleFrame.src = "about:blank";
     currentModule = null;
     expectedModuleOrigin = "";
-    if (closing) {
+    if (closing && !widgetEntries.has(closing.id)) {
       apiPost("/api/module/close", { moduleId: closing.id }).catch(() => {});
     }
     loadModules();
+    syncWidgetVisibility();
   }
 
-  function replyRpc(source, id, payload) {
+  function replyRpc(source, origin, id, payload) {
     if (!source) return;
     try {
-      source.postMessage(Object.assign({ type: "paddesk-rpc-result", id }, payload), expectedModuleOrigin || "*");
+      source.postMessage(Object.assign({ type: "paddesk-rpc-result", id }, payload), origin || "*");
     } catch (err) {
       // ignore reply failure
     }
@@ -293,20 +472,22 @@
     }
   }
 
-  async function handleRpc(ev) {
+  async function handleRpc(ev, entry) {
     const d = ev.data;
     const source = ev.source;
-    if (!currentModule) {
-      replyRpc(source, d.id, { ok: false, error: { code: "PAD-MOD-004", message: "no active module", retryable: false } });
+    if (!entry || !entry.item) {
+      replyRpc(source, entry && entry.origin, d.id, { ok: false, error: { code: "PAD-MOD-004", message: "no active module", retryable: false } });
       return;
     }
-    const request = { moduleId: currentModule.id, method: d.method, params: d.params || {} };
+    const moduleItem = entry.item;
+    const moduleOrigin = entry.origin;
+    const request = { moduleId: moduleItem.id, method: d.method, params: d.params || {} };
     let res = await requestBridge(request);
     if (res && res.ok === false && res.error && res.error.code === "PAD-PRM-002" && res.error.details) {
       const details = res.error.details;
       const allowed = await grantPermission(
-        details.moduleId || currentModule.id,
-        details.moduleName || currentModule.name,
+        details.moduleId || moduleItem.id,
+        details.moduleName || moduleItem.name,
         details.permission
       );
       if (allowed) {
@@ -356,9 +537,9 @@
       }
     }
     if (res && res.ok === true) {
-      replyRpc(source, d.id, { ok: true, result: res.result });
+      replyRpc(source, moduleOrigin, d.id, { ok: true, result: res.result });
     } else {
-      replyRpc(source, d.id, { ok: false, error: (res && res.error) || { code: "PAD-RUN-004", message: "RPC failed", retryable: false } });
+      replyRpc(source, moduleOrigin, d.id, { ok: false, error: (res && res.error) || { code: "PAD-RUN-004", message: "RPC failed", retryable: false } });
     }
   }
 
@@ -860,8 +1041,12 @@
     $("network-view").classList.remove("hidden");
     lastNetworkViewJson = "";
     loadNetwork(true);
+    syncWidgetVisibility();
   });
-  $("network-close").addEventListener("click", () => $("network-view").classList.add("hidden"));
+  $("network-close").addEventListener("click", () => {
+    $("network-view").classList.add("hidden");
+    syncWidgetVisibility();
+  });
   $("net-pair-allow").addEventListener("click", () => resolveNetPair(true));
   $("net-pair-deny").addEventListener("click", () => resolveNetPair(false));
   $("net-pin-cancel").addEventListener("click", () => {
@@ -890,26 +1075,35 @@
   $("plugins-btn").addEventListener("click", () => {
     $("plugins-view").classList.remove("hidden");
     loadPlugins(true);
+    syncWidgetVisibility();
   });
-  $("plugins-close").addEventListener("click", () => $("plugins-view").classList.add("hidden"));
+  $("plugins-close").addEventListener("click", () => {
+    $("plugins-view").classList.add("hidden");
+    syncWidgetVisibility();
+  });
   $("plugin-allow").addEventListener("click", () => resolvePlugin(true));
   $("plugin-deny").addEventListener("click", () => resolvePlugin(false));
-  $("diag").addEventListener("click", openDiagnostics);
-  $("diag-close").addEventListener("click", () => $("diag-view").classList.add("hidden"));
+  $("diag").addEventListener("click", () => { openDiagnostics(); syncWidgetVisibility(); });
+  $("diag-close").addEventListener("click", () => {
+    $("diag-view").classList.add("hidden");
+    syncWidgetVisibility();
+  });
   $("perm-allow").addEventListener("click", () => resolvePermission(true));
   $("perm-deny").addEventListener("click", () => resolvePermission(false));
 
   window.addEventListener("message", (ev) => {
-    if (!moduleFrame.contentWindow || ev.source !== moduleFrame.contentWindow) return;
-    if (!expectedModuleOrigin || ev.origin !== expectedModuleOrigin) return;
+    const entry = findFrameEntry(ev.source);
+    if (!entry) return;
+    if (!entry.origin || ev.origin !== entry.origin) return;
     const d = ev.data;
     if (!d || typeof d !== "object") return;
     if (d.type === "paddesk-home") {
-      closeModule();
+      if (entry.mode === "widget") openWeb(entry.item);
+      else closeModule();
       return;
     }
     if (d.type === "paddesk-rpc") {
-      handleRpc(ev);
+      handleRpc(ev, entry);
     }
   });
 
