@@ -116,13 +116,14 @@ public final class ModuleServer {
                 return;
             }
 
-            boolean tokenValid = token.equals(queryParam(query, "t")) || cookie.contains("paddesk_mod_token=" + token);
+            String cookieName = "paddesk_mod_token_" + getPort();
+            boolean tokenValid = token.equals(queryParam(query, "t")) || cookie.contains(cookieName + "=" + token);
             if (!tokenValid) {
                 send(s, 403, "text/plain; charset=utf-8", "Forbidden".getBytes(StandardCharsets.UTF_8), null);
                 return;
             }
             String setCookie = token.equals(queryParam(query, "t"))
-                    ? "paddesk_mod_token=" + token + "; Path=/; HttpOnly" : null;
+                    ? cookieName + "=" + token + "; Path=/; HttpOnly; SameSite=Lax" : null;
 
             String rel = "/".equals(path) ? entry : (path.startsWith("/") ? path.substring(1) : path);
             if (rel.isEmpty() || rel.contains("..") || rel.startsWith("/")) {
