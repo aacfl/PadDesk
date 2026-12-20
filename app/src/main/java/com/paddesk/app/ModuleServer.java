@@ -319,6 +319,7 @@ public final class ModuleServer {
             "  var polling = false;\n" +
             "  var visible = true;\n" +
             "  var visListeners = [];\n" +
+            "  var serviceHandlers = {};\n" +
             "  function call(method, params){\n" +
             "    return new Promise(function(resolve, reject){\n" +
             "      var id = 'rpc-' + (++seq);\n" +
@@ -337,6 +338,23 @@ public final class ModuleServer {
             "    if (d && d.type === 'paddesk-visibility') {\n" +
             "      visible = !!d.visible;\n" +
             "      visListeners.slice().forEach(function(fn){ try { fn(visible); } catch (e) {} });\n" +
+            "      return;\n" +
+            "    }\n" +
+            "    if (d && d.type === 'paddesk-service-call') {\n" +
+            "      var fn = serviceHandlers[d.capability];\n" +
+            "      var reply = function(ok, val){\n" +
+            "        if (ok) window.parent.postMessage({type:'paddesk-service-result', id:d.id, ok:true, result: val === undefined ? null : val}, '*');\n" +
+            "        else window.parent.postMessage({type:'paddesk-service-result', id:d.id, ok:false, error: val || {code:'PAD-RUN-004', message:'service failed', retryable:false}}, '*');\n" +
+            "      };\n" +
+            "      if (typeof fn !== 'function') { reply(false, {code:'PAD-CAP-001', message:'service not registered: ' + d.capability, retryable:false}); return; }\n" +
+            "      try {\n" +
+            "        Promise.resolve(fn(d.args || {})).then(function(v){ reply(true, v); }, function(e){\n" +
+            "          var err = e || {};\n" +
+            "          reply(false, {code: err.code || 'PAD-RUN-004', message: err.message || String(e), retryable: !!err.retryable});\n" +
+            "        });\n" +
+            "      } catch (e) {\n" +
+            "        reply(false, {code: (e && e.code) || 'PAD-RUN-004', message: (e && e.message) || String(e), retryable: false});\n" +
+            "      }\n" +
             "      return;\n" +
             "    }\n" +
             "    if (!d || d.type !== 'paddesk-rpc-result') return;\n" +
@@ -396,8 +414,29 @@ public final class ModuleServer {
             "      call('events.unsubscribe', {topic: topic}).catch(function(){});\n" +
             "    }\n" +
             "  }\n" +
+            "  function provide(capability, handler){\n" +
+            "    if (!capability || typeof handler !== 'function') return function(){};\n" +
+            "    serviceHandlers[capability] = handler;\n" +
+            "    try { window.parent.postMessage({type:'paddesk-service-register', capability: capability}, '*'); } catch (e) {}\n" +
+            "    return function(){ if (serviceHandlers[capability] === handler) delete serviceHandlers[capability]; };\n" +
+            "  }\n" +
+            "  function invoke(capability, args){\n" +
+            "    return new Promise(function(resolve, reject){\n" +
+            "      var id = 'svc-' + (++seq);\n" +
+            "      var timer = setTimeout(function(){\n" +
+            "        if (pending.has(id)) { pending.delete(id); reject({code:'PAD-CAP-004', message:'timeout', retryable:true}); }\n" +
+            "      }, 90000);\n" +
+            "      pending.set(id, {\n" +
+            "        resolve: function(v){ clearTimeout(timer); resolve(v); },\n" +
+            "        reject: function(e){ clearTimeout(timer); reject(e); }\n" +
+            "      });\n" +
+            "      window.parent.postMessage({type:'paddesk-service-request', id:id, capability:capability, args:args || {}}, '*');\n" +
+            "    });\n" +
+            "  }\n" +
             "  window.PadDesk = {\n" +
             "    call: call,\n" +
+            "    invoke: invoke,\n" +
+            "    provide: provide,\n" +
             "    home: function(){ window.parent.postMessage({type:'paddesk-home'}, '*'); },\n" +
             "    info: function(){ return call('module.info', {}); },\n" +
             "    config: {\n" +

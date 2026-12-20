@@ -555,7 +555,7 @@ public final class LocalServer {
         }
         String mode = queryParam(query, "mode");
         if (mode.isEmpty()) mode = "fullscreen";
-        if (!"fullscreen".equals(mode) && !"widget".equals(mode)) {
+        if (!"fullscreen".equals(mode) && !"widget".equals(mode) && !"service".equals(mode)) {
             sendError(socket, 400, "PAD-MOD-002", "invalid open mode: " + mode, false, null);
             return;
         }
@@ -563,6 +563,13 @@ public final class LocalServer {
             JSONObject ui = item.optJSONObject("ui");
             if (ui == null || !"widget".equals(ui.optString("defaultMode", ""))) {
                 sendError(socket, 400, "PAD-MOD-010", "module does not declare widget mode", false, null);
+                return;
+            }
+        }
+        if ("service".equals(mode)) {
+            JSONArray provides = item.optJSONArray("provides");
+            if (provides == null || provides.length() == 0) {
+                sendError(socket, 400, "PAD-MOD-002", "module does not provide services", false, null);
                 return;
             }
         }

@@ -28,6 +28,12 @@
   let netPromptedPairs = {};
   let netPairModalPairId = null;
   let netPinPairId = null;
+  let moduleList = [];
+  const serviceFrames = new Map();
+  const serviceRegistered = new Map();
+  const serviceWaiters = new Map();
+  const servicePending = new Map();
+  let serviceCallSeq = 0;
 
   function pad(n) { return n < 10 ? "0" + n : "" + n; }
 
@@ -109,6 +115,7 @@
         return;
       }
       entry.origin = res.origin || new URL(res.url).origin;
+      serviceRegistered.delete(entry.item.id);
       entry.frame.src = reload ? res.url + "&_r=" + Date.now() : res.url;
     } catch (err) {
       toast("小部件加载失败：" + err.message);
@@ -184,6 +191,7 @@
     try { entry.frame.src = "about:blank"; } catch (err) {}
     if (entry.wrap && entry.wrap.parentNode) entry.wrap.parentNode.removeChild(entry.wrap);
     widgetEntries.delete(id);
+    serviceRegistered.delete(id);
   }
 
   function renderWidgets(list) {
@@ -248,7 +256,179 @@
         return { item: entry.item, origin: entry.origin, frame: entry.frame, mode: "widget", widget: entry };
       }
     }
+    for (const sf of serviceFrames.values()) {
+      if (sf.frame && sf.frame.contentWindow === source) {
+        return { item: sf.item, origin: sf.origin, frame: sf.frame, mode: "service", service: sf };
+      }
+    }
     return null;
+  }
+
+  function providesCapability(item, cap) {
+    const arr = item && Array.isArray(item.provides) ? item.provides : [];
+    return arr.some((p) => p && p.id === cap);
+  }
+
+  function requiresCapability(item, cap) {
+    const arr = item && Array.isArray(item.requires) ? item.requires : [];
+    return arr.some((r) => r && r.id === cap);
+  }
+
+  function findServiceProvider(cap) {
+    return moduleList.find((item) => item && item.type === "web" && item.installed
+      && item.compatible !== false && item.runtimeSupported !== false
+      && providesCapability(item, cap)) || null;
+  }
+
+  function markServiceRegistered(moduleId, cap) {
+    if (!moduleId || !cap) return;
+    let set = serviceRegistered.get(moduleId);
+    if (!set) { set = new Set(); serviceRegistered.set(moduleId, set); }
+    set.add(cap);
+    const ws = serviceWaiters.get(moduleId);
+    if (!ws || !ws.length) return;
+    for (let i = ws.length - 1; i >= 0; i--) {
+      if (set.has(ws[i].cap)) {
+        const w = ws.splice(i, 1)[0];
+        w.resolve(true);
+      }
+    }
+    if (!ws.length) serviceWaiters.delete(moduleId);
+  }
+
+  function waitServiceReady(moduleId, cap, timeoutMs) {
+    const set = serviceRegistered.get(moduleId);
+    if (set && set.has(cap)) return Promise.resolve(true);
+    return new Promise((resolve) => {
+      let done = false;
+      const entry = { cap, resolve: (v) => { if (done) return; done = true; clearTimeout(timer); resolve(v); } };
+      const timer = setTimeout(() => {
+        if (done) return;
+        done = true;
+        const arr = serviceWaiters.get(moduleId) || [];
+        const idx = arr.indexOf(entry);
+        if (idx >= 0) arr.splice(idx, 1);
+        resolve(false);
+      }, timeoutMs);
+      let arr = serviceWaiters.get(moduleId);
+      if (!arr) { arr = []; serviceWaiters.set(moduleId, arr); }
+      arr.push(entry);
+    });
+  }
+
+  function destroyServiceFrame(id) {
+    const sf = serviceFrames.get(id);
+    if (sf) {
+      try { sf.frame.src = "about:blank"; } catch (err) {}
+      if (sf.frame.parentNode) sf.frame.parentNode.removeChild(sf.frame);
+      serviceFrames.delete(id);
+    }
+    serviceRegistered.delete(id);
+  }
+
+  function ensureServiceFrame(item) {
+    let sf = serviceFrames.get(item.id);
+    if (sf) return sf;
+    const frame = document.createElement("iframe");
+    frame.className = "service-frame";
+    frame.title = "service-" + item.id;
+    frame.setAttribute("sandbox", "allow-scripts allow-same-origin allow-forms allow-modals");
+    frame.style.cssText = "position:absolute;width:1px;height:1px;left:-10px;top:-10px;border:0;opacity:0;pointer-events:none";
+    sf = { item, frame, origin: "" };
+    serviceFrames.set(item.id, sf);
+    document.body.appendChild(frame);
+    apiGet("/api/open?id=" + encodeURIComponent(item.id) + "&mode=service").then((res) => {
+      if (!res || res.ok === false || !res.url) {
+        toast("服务模块加载失败：" + errorMessage(res));
+        return;
+      }
+      sf.origin = res.origin || new URL(res.url).origin;
+      frame.src = res.url;
+    }).catch((err) => {
+      toast("服务模块加载失败：" + err.message);
+    });
+    return sf;
+  }
+
+  function findLiveProviderFrame(moduleId) {
+    if (currentModule && currentModule.id === moduleId && expectedModuleOrigin && moduleFrame.contentWindow) {
+      return { frame: moduleFrame, origin: expectedModuleOrigin };
+    }
+    for (const entry of widgetEntries.values()) {
+      if (entry.item && entry.item.id === moduleId && entry.origin && entry.frame && entry.frame.contentWindow) {
+        return { frame: entry.frame, origin: entry.origin };
+      }
+    }
+    const sf = serviceFrames.get(moduleId);
+    if (sf && sf.origin && sf.frame && sf.frame.contentWindow) {
+      return { frame: sf.frame, origin: sf.origin };
+    }
+    return null;
+  }
+
+  function handleServiceResult(d) {
+    const p = servicePending.get(d.id);
+    if (!p) return;
+    servicePending.delete(d.id);
+    clearTimeout(p.timer);
+    if (d.ok) p.reply({ ok: true, result: d.result });
+    else p.reply({ ok: false, error: d.error || { code: "PAD-RUN-004", message: "service failed", retryable: false } });
+  }
+
+  async function handleServiceRequest(ev, entry) {
+    const d = ev.data;
+    const source = ev.source;
+    const id = d.id;
+    const cap = String(d.capability || "");
+    const fail = (code, message, retryable) => replyRpc(source, entry.origin, id, {
+      ok: false, error: { code, message, retryable: !!retryable }
+    });
+    if (!entry || !entry.item) { fail("PAD-MOD-004", "no active module", false); return; }
+    if (!cap) { fail("PAD-CAP-001", "capability missing", false); return; }
+    if (!requiresCapability(entry.item, cap)) {
+      fail("PAD-PRM-001", "module does not declare requires: " + cap, false);
+      return;
+    }
+    const providerItem = findServiceProvider(cap);
+    if (!providerItem) { fail("PAD-CAP-001", "capability provider not found: " + cap, false); return; }
+    let target = findLiveProviderFrame(providerItem.id);
+    if (!target) {
+      ensureServiceFrame(providerItem);
+      target = await new Promise((resolve) => {
+        const started = Date.now();
+        const tick = () => {
+          const live = findLiveProviderFrame(providerItem.id);
+          if (live) { resolve(live); return; }
+          if (Date.now() - started > 12000) { resolve(null); return; }
+          setTimeout(tick, 120);
+        };
+        tick();
+      });
+    }
+    if (!target) { fail("PAD-CAP-003", "provider module not running: " + providerItem.id, true); return; }
+    const ready = await waitServiceReady(providerItem.id, cap, 10000);
+    if (!ready) { fail("PAD-CAP-003", "provider service not registered: " + cap, true); return; }
+    const callId = "svc-" + (++serviceCallSeq);
+    const timer = setTimeout(() => {
+      const p = servicePending.get(callId);
+      if (!p) return;
+      servicePending.delete(callId);
+      replyRpc(source, entry.origin, id, { ok: false, error: { code: "PAD-CAP-004", message: "service call timeout", retryable: true } });
+    }, 85000);
+    servicePending.set(callId, {
+      timer,
+      providerId: providerItem.id,
+      reply: (payload) => replyRpc(source, entry.origin, id, payload)
+    });
+    try {
+      target.frame.contentWindow.postMessage({
+        type: "paddesk-service-call", id: callId, capability: cap, args: d.args || {}
+      }, target.origin);
+    } catch (err) {
+      clearTimeout(timer);
+      servicePending.delete(callId);
+      fail("PAD-CAP-003", "failed to call provider module", true);
+    }
   }
 
   function renderModules(list) {
@@ -329,6 +509,11 @@
         toast("读取模块失败：" + errorMessage(list, "无效响应"));
         return;
       }
+      moduleList = list;
+      Array.from(serviceFrames.keys()).forEach((id) => {
+        const it = list.find((x) => x && x.id === id);
+        if (!it || !it.installed || it.compatible === false || it.runtimeSupported === false) destroyServiceFrame(id);
+      });
       const fingerprint = JSON.stringify(list);
       if (fingerprint === lastModulesJson) return;
       lastModulesJson = fingerprint;
@@ -413,6 +598,7 @@
       }
       currentModule = item;
       expectedModuleOrigin = res.origin || new URL(res.url).origin;
+      serviceRegistered.delete(item.id);
       moduleTitle.textContent = item.name;
       moduleFrame.src = res.url;
       moduleView.classList.remove("hidden");
@@ -1101,7 +1287,19 @@
     if (!d || typeof d !== "object") return;
     if (d.type === "paddesk-home") {
       if (entry.mode === "widget") openWeb(entry.item);
-      else closeModule();
+      else if (entry.mode === "fullscreen") closeModule();
+      return;
+    }
+    if (d.type === "paddesk-service-register") {
+      markServiceRegistered(entry.item.id, d.capability);
+      return;
+    }
+    if (d.type === "paddesk-service-result") {
+      handleServiceResult(d);
+      return;
+    }
+    if (d.type === "paddesk-service-request") {
+      handleServiceRequest(ev, entry);
       return;
     }
     if (d.type === "paddesk-rpc") {
