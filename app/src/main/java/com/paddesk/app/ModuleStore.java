@@ -25,7 +25,7 @@ import java.util.List;
 public final class ModuleStore {
     private static final String TAG = "PadDesk";
 
-    public static final String FRAMEWORK_VERSION = "0.7.0";
+    public static final String FRAMEWORK_VERSION = "0.7.1";
     public static final int API_LEVEL = 1;
     public static final int MANIFEST_SCHEMA_VERSION = 1;
 

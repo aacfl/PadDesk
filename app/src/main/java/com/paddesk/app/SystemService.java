@@ -143,11 +143,17 @@ public final class SystemService {
             }
             int status = conn.getResponseCode();
             JSONObject headerOut = new JSONObject();
+            JSONArray setCookies = new JSONArray();
             Map<String, java.util.List<String>> rawHeaders = conn.getHeaderFields();
             if (rawHeaders != null) {
                 for (Map.Entry<String, java.util.List<String>> e : rawHeaders.entrySet()) {
                     if (e.getKey() == null || e.getValue() == null || e.getValue().isEmpty()) continue;
                     headerOut.put(e.getKey().toLowerCase(), e.getValue().get(0));
+                    if ("set-cookie".equalsIgnoreCase(e.getKey())) {
+                        for (String value : e.getValue()) {
+                            if (value != null && !value.isEmpty()) setCookies.put(value);
+                        }
+                    }
                 }
             }
             String contentType = String.valueOf(conn.getContentType() == null ? "" : conn.getContentType()).toLowerCase();
@@ -180,6 +186,7 @@ public final class SystemService {
             result.put("status", status);
             result.put("finalUrl", conn.getURL().toString());
             result.put("headers", headerOut);
+            result.put("setCookie", setCookies);
             result.put("contentType", contentType);
             result.put("byteLength", data.length);
             result.put("truncated", truncated);
