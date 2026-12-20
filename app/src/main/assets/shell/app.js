@@ -518,12 +518,14 @@
         }
       }
     }
-    if (res && res.ok === false && res.error && res.error.code === "PAD-MED-001"
+    if (res && res.ok === false && res.error
+        && (res.error.code === "PAD-MED-001" || res.error.code === "PAD-SYS-001")
         && request.method === "capability.invoke") {
       const cap = (request.params && request.params.capability) || "";
       let need = [];
       if (cap.indexOf("media.camera.") === 0) need = ["camera"];
       else if (cap.indexOf("media.microphone.") === 0 || cap.indexOf("media.record.") === 0) need = ["microphone"];
+      else if (cap.indexOf("system.location.") === 0) need = ["location"];
       if (need.length) {
         toast("正在请求系统权限…");
         try {

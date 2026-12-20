@@ -44,6 +44,7 @@ public final class LocalServer {
     private final SensorService sensors;
     private final DisplayService display;
     private final MediaService media;
+    private final SystemService system;
     private final PluginManager plugins;
     private final NetworkService network;
     private ServerSocket serverSocket;
@@ -55,6 +56,7 @@ public final class LocalServer {
         this.sensors = new SensorService(this.context, events);
         this.display = new DisplayService(this.context, events, streams);
         this.media = new MediaService(this.context, events, streams);
+        this.system = new SystemService(this.context);
         this.plugins = new PluginManager(this.context, events);
         this.network = new NetworkService(this.context, events);
     }
@@ -475,24 +477,29 @@ public final class LocalServer {
         JSONObject req = body.length > 0 ? new JSONObject(new String(body, StandardCharsets.UTF_8)) : new JSONObject();
         JSONArray names = req.optJSONArray("permissions");
         if (names == null) names = new JSONArray();
-        Map<String, String> shortToAndroid = new LinkedHashMap<>();
-        shortToAndroid.put("camera", Manifest.permission.CAMERA);
-        shortToAndroid.put("microphone", Manifest.permission.RECORD_AUDIO);
-        shortToAndroid.put("storage", Manifest.permission.WRITE_EXTERNAL_STORAGE);
+        Map<String, String[]> shortToAndroid = new LinkedHashMap<>();
+        shortToAndroid.put("camera", new String[]{Manifest.permission.CAMERA});
+        shortToAndroid.put("microphone", new String[]{Manifest.permission.RECORD_AUDIO});
+        shortToAndroid.put("storage", new String[]{Manifest.permission.WRITE_EXTERNAL_STORAGE});
+        shortToAndroid.put("location", new String[]{Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION});
         Map<String, Boolean> status = new LinkedHashMap<>();
-        List<String> missingShort = new ArrayList<>();
+        List<String> missingOwner = new ArrayList<>();
         List<String> missingAndroid = new ArrayList<>();
         for (int i = 0; i < names.length(); i++) {
             String shortName = names.optString(i, "");
-            String androidPerm = shortToAndroid.get(shortName);
-            if (androidPerm == null) continue;
-            boolean granted = android.os.Build.VERSION.SDK_INT < 23
-                    || context.checkSelfPermission(androidPerm) == android.content.pm.PackageManager.PERMISSION_GRANTED;
-            status.put(shortName, granted);
-            if (!granted) {
-                missingShort.add(shortName);
-                missingAndroid.add(androidPerm);
+            String[] androidPerms = shortToAndroid.get(shortName);
+            if (androidPerms == null) continue;
+            boolean allGranted = true;
+            for (String androidPerm : androidPerms) {
+                boolean granted = android.os.Build.VERSION.SDK_INT < 23
+                        || context.checkSelfPermission(androidPerm) == android.content.pm.PackageManager.PERMISSION_GRANTED;
+                if (!granted) {
+                    allGranted = false;
+                    missingOwner.add(shortName);
+                    missingAndroid.add(androidPerm);
+                }
             }
+            status.put(shortName, allGranted);
         }
         if (!missingAndroid.isEmpty()) {
             MainActivity activity = DisplayService.getActivity();
@@ -505,12 +512,18 @@ public final class LocalServer {
                 return;
             }
             int[] results = activity.requestRuntimePermissionsBlocking(missingAndroid.toArray(new String[0]));
-            for (int i = 0; i < missingShort.size(); i++) {
+            Map<String, Boolean> requested = new LinkedHashMap<>();
+            for (int i = 0; i < missingOwner.size(); i++) {
                 boolean granted = i < results.length
                         && results[i] == android.content.pm.PackageManager.PERMISSION_GRANTED;
-                status.put(missingShort.get(i), granted);
-                AuditService.record(context, "user", granted ? "system.permission.grant" : "system.permission.deny",
-                        new JSONObject().put("permission", missingShort.get(i)));
+                String owner = missingOwner.get(i);
+                Boolean prev = requested.get(owner);
+                requested.put(owner, prev == null ? granted : (prev && granted));
+            }
+            for (Map.Entry<String, Boolean> e : requested.entrySet()) {
+                status.put(e.getKey(), e.getValue());
+                AuditService.record(context, "user", e.getValue() ? "system.permission.grant" : "system.permission.deny",
+                        new JSONObject().put("permission", e.getKey()));
             }
         }
         JSONObject grantedMap = new JSONObject();
@@ -787,6 +800,8 @@ public final class LocalServer {
                 else if (capability.startsWith("media.playback.")) perm = "core.media.playback";
                 else if (capability.startsWith("media.record.")) perm = "core.media.record";
                 else if (capability.startsWith("media.encode.")) perm = "core.media.encode";
+                else if (capability.startsWith("media.volume.")) perm = "core.media.volume";
+                else if (capability.startsWith("media.tts.")) perm = "core.media.playback";
                 if (perm == null) {
                     sendBridgeError(socket, "PAD-CAP-001", "unknown capability: " + capability, false, null);
                     return;
@@ -802,6 +817,13 @@ public final class LocalServer {
                     case "media.camera.snapshot": res = media.cameraSnapshot(moduleId, args); break;
                     case "media.playback.start": res = media.playbackStart(moduleId, args); break;
                     case "media.playback.stop": res = media.playbackStop(moduleId, args); break;
+                    case "media.playback.pause": res = media.playbackPause(moduleId, args); break;
+                    case "media.playback.resume": res = media.playbackResume(moduleId, args); break;
+                    case "media.playback.status": res = media.playbackStatus(moduleId, args); break;
+                    case "media.volume.get": res = media.volumeGet(args); break;
+                    case "media.volume.set": res = media.volumeSet(args); break;
+                    case "media.tts.speak": res = media.ttsSpeak(args); break;
+                    case "media.tts.stop": res = media.ttsStop(); break;
                     case "media.record.start": res = media.recordStart(moduleId, args); break;
                     case "media.record.stop": res = media.recordStop(moduleId, args); break;
                     case "media.encode.info": res = media.encodeInfo(args); break;
@@ -868,6 +890,35 @@ public final class LocalServer {
                     case "network.webproxy.open":
                         res = openWebProxy(item, moduleId, args.optString("url", ""));
                         break;
+                    default:
+                        sendBridgeError(socket, "PAD-CAP-001", "unknown capability: " + capability, false, null);
+                        return;
+                }
+                sendServiceResult(socket, moduleId, capability, res);
+                return;
+            }
+            if (capability.startsWith("system.")) {
+                String perm;
+                if (capability.startsWith("system.http.")) perm = "core.net.internet";
+                else if (capability.startsWith("system.device.")) perm = "core.sensors.device";
+                else if (capability.startsWith("system.browser.")) perm = "core.system.browser";
+                else if (capability.startsWith("system.alarm.")) perm = "core.system.alarm";
+                else if (capability.startsWith("system.location.")) perm = "core.sensors.location";
+                else {
+                    sendBridgeError(socket, "PAD-CAP-001", "unknown capability: " + capability, false, null);
+                    return;
+                }
+                JSONObject err = checkPermission(item, moduleId, perm);
+                if (err != null) { sendBridgeError(socket, err.optString("code"), err.optString("message"), err.optBoolean("retryable"), err.optJSONObject("details")); return; }
+                JSONObject res;
+                switch (capability) {
+                    case "system.http.request": res = system.httpRequest(args); break;
+                    case "system.device.status": res = system.deviceStatus(); break;
+                    case "system.browser.open": res = system.browserOpen(args); break;
+                    case "system.alarm.set": res = system.alarmSet(args); break;
+                    case "system.alarm.cancel": res = system.alarmCancel(args); break;
+                    case "system.alarm.list": res = system.alarmList(); break;
+                    case "system.location.get": res = system.locationGet(args); break;
                     default:
                         sendBridgeError(socket, "PAD-CAP-001", "unknown capability: " + capability, false, null);
                         return;

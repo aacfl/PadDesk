@@ -2,58 +2,341 @@
   "version": 1,
   "description": "PadDesk 标准权限目录。模块清单的 permissions 只能使用此处定义的 ID；新增权限需提升 apiLevel 并更新本文件。",
   "permissions": [
-    { "id": "core.ui.window", "risk": "normal", "phase": 1, "description": "在框架窗口容器中显示模块界面" },
-    { "id": "core.ui.fullscreen", "risk": "normal", "phase": 1, "description": "全屏显示模块界面" },
-    { "id": "core.ui.overlay", "risk": "sensitive", "phase": 1, "description": "在其他界面之上显示悬浮内容" },
-    { "id": "core.ui.multiwindow", "risk": "sensitive", "phase": 4, "description": "请求多窗口/分屏显示" },
-    { "id": "core.storage.module", "risk": "normal", "phase": 1, "description": "读写模块自身私有存储" },
-    { "id": "core.storage.shared.read", "risk": "sensitive", "phase": 1, "description": "读取共享模块目录与用户文件" },
-    { "id": "core.storage.shared.write", "risk": "sensitive", "phase": 1, "description": "写入共享模块目录与用户文件" },
-    { "id": "core.net.localhost", "risk": "normal", "phase": 1, "description": "访问本机回环服务" },
-    { "id": "core.net.lan", "risk": "sensitive", "phase": 3, "description": "访问局域网设备与服务" },
-    { "id": "core.net.internet", "risk": "sensitive", "phase": 3, "description": "访问互联网" },
-    { "id": "core.net.listen", "risk": "sensitive", "phase": 3, "description": "在本机监听网络端口" },
-    { "id": "core.net.discovery", "risk": "sensitive", "phase": 3, "description": "局域网设备发现（mDNS/NSD/UDP 广播）" },
-    { "id": "core.net.pair", "risk": "sensitive", "phase": 3, "description": "与局域网设备配对和建立信任" },
-    { "id": "core.apps.query", "risk": "normal", "phase": 1, "description": "查询已安装应用" },
-    { "id": "core.apps.launch", "risk": "sensitive", "phase": 1, "description": "启动已声明的外部应用" },
-    { "id": "core.apps.result", "risk": "sensitive", "phase": 2, "description": "接收外部应用返回结果/深链" },
-    { "id": "core.display.capture", "risk": "dangerous", "phase": 4, "description": "捕获屏幕/虚拟显示内容（需系统录屏授权）" },
-    { "id": "core.display.present", "risk": "sensitive", "phase": 4, "description": "创建或呈现显示表面/远端显示" },
-    { "id": "core.display.virtual", "risk": "dangerous", "phase": 4, "description": "创建虚拟显示" },
-    { "id": "core.display.snapshot", "risk": "dangerous", "phase": 4, "description": "截取当前屏幕" },
-    { "id": "core.display.brightness", "risk": "sensitive", "phase": 4, "description": "读取/设置模块窗口亮度与查询亮度状态；系统级亮度/自动亮度另需 core.system.settings 与系统设置写入授权" },
-    { "id": "core.input.inject.pointer", "risk": "dangerous", "phase": 4, "description": "注入指针/鼠标事件" },
-    { "id": "core.input.inject.key", "risk": "dangerous", "phase": 4, "description": "注入键盘事件" },
-    { "id": "core.input.inject.gesture", "risk": "dangerous", "phase": 4, "description": "注入触摸手势" },
-    { "id": "core.input.accessibility", "risk": "dangerous", "phase": 4, "description": "使用无障碍服务（输入注入/窗口观察）" },
-    { "id": "core.input.capture", "risk": "dangerous", "phase": 4, "description": "捕获/监听输入事件" },
-    { "id": "core.media.camera", "risk": "dangerous", "phase": 4, "description": "使用摄像头" },
-    { "id": "core.media.microphone", "risk": "dangerous", "phase": 4, "description": "使用麦克风" },
-    { "id": "core.media.playback", "risk": "sensitive", "phase": 4, "description": "播放音频/视频" },
-    { "id": "core.media.record", "risk": "dangerous", "phase": 4, "description": "录制音频/视频" },
-    { "id": "core.media.encode", "risk": "sensitive", "phase": 4, "description": "使用硬件/软件编解码器" },
-    { "id": "core.system.boot", "risk": "system", "phase": 2, "description": "开机自动启动" },
-    { "id": "core.system.foreground", "risk": "sensitive", "phase": 2, "description": "运行前台服务/常驻后台" },
-    { "id": "core.system.wakelock", "risk": "sensitive", "phase": 2, "description": "持有唤醒锁保持运行" },
-    { "id": "core.system.settings", "risk": "dangerous", "phase": 2, "description": "修改系统设置/引导系统授权页" },
-    { "id": "core.system.install", "risk": "dangerous", "phase": 2, "description": "安装/更新/卸载模块或应用包" },
-    { "id": "core.system.launcher", "risk": "system", "phase": 1, "description": "作为默认桌面/启动器" },
-    { "id": "core.sensors.device", "risk": "sensitive", "phase": 4, "description": "读取设备传感器（加速度、陀螺仪、磁力计、环境光、距离、旋转向量等）" },
-    { "id": "core.sensors.location", "risk": "dangerous", "phase": 4, "description": "读取位置信息" },
-    { "id": "core.sensors.bluetooth", "risk": "sensitive", "phase": 4, "description": "使用蓝牙" },
-    { "id": "core.sensors.usb", "risk": "sensitive", "phase": 4, "description": "使用 USB 设备/主机模式" },
-    { "id": "core.notify.post", "risk": "sensitive", "phase": 2, "description": "发布系统/框架通知" },
-    { "id": "core.notify.sound", "risk": "normal", "phase": 2, "description": "播放提示音/震动" },
-    { "id": "core.clipboard.read", "risk": "sensitive", "phase": 2, "description": "读取剪贴板" },
-    { "id": "core.clipboard.write", "risk": "sensitive", "phase": 2, "description": "写入剪贴板" },
-    { "id": "core.events.publish", "risk": "normal", "phase": 1, "description": "发布模块事件" },
-    { "id": "core.events.subscribe", "risk": "normal", "phase": 1, "description": "订阅公共/声明的事件主题" },
-    { "id": "core.bridge.device", "risk": "sensitive", "phase": 3, "description": "作为局域网设备桥接模块" },
-    { "id": "core.bridge.stream", "risk": "sensitive", "phase": 3, "description": "建立/接收音视频或文件流通道" },
-    { "id": "core.bridge.session", "risk": "sensitive", "phase": 3, "description": "管理远端设备会话" },
-    { "id": "core.config.read", "risk": "normal", "phase": 1, "description": "读取框架/模块配置" },
-    { "id": "core.config.write", "risk": "normal", "phase": 1, "description": "写入模块配置" },
-    { "id": "core.diag.read", "risk": "sensitive", "phase": 1, "description": "读取诊断/日志信息" }
+    {
+      "id": "core.ui.window",
+      "risk": "normal",
+      "phase": 1,
+      "description": "在框架窗口容器中显示模块界面"
+    },
+    {
+      "id": "core.ui.fullscreen",
+      "risk": "normal",
+      "phase": 1,
+      "description": "全屏显示模块界面"
+    },
+    {
+      "id": "core.ui.overlay",
+      "risk": "sensitive",
+      "phase": 1,
+      "description": "在其他界面之上显示悬浮内容"
+    },
+    {
+      "id": "core.ui.multiwindow",
+      "risk": "sensitive",
+      "phase": 4,
+      "description": "请求多窗口/分屏显示"
+    },
+    {
+      "id": "core.storage.module",
+      "risk": "normal",
+      "phase": 1,
+      "description": "读写模块自身私有存储"
+    },
+    {
+      "id": "core.storage.shared.read",
+      "risk": "sensitive",
+      "phase": 1,
+      "description": "读取共享模块目录与用户文件"
+    },
+    {
+      "id": "core.storage.shared.write",
+      "risk": "sensitive",
+      "phase": 1,
+      "description": "写入共享模块目录与用户文件"
+    },
+    {
+      "id": "core.net.localhost",
+      "risk": "normal",
+      "phase": 1,
+      "description": "访问本机回环服务"
+    },
+    {
+      "id": "core.net.lan",
+      "risk": "sensitive",
+      "phase": 3,
+      "description": "访问局域网设备与服务"
+    },
+    {
+      "id": "core.net.internet",
+      "risk": "sensitive",
+      "phase": 3,
+      "description": "访问互联网"
+    },
+    {
+      "id": "core.net.listen",
+      "risk": "sensitive",
+      "phase": 3,
+      "description": "在本机监听网络端口"
+    },
+    {
+      "id": "core.net.discovery",
+      "risk": "sensitive",
+      "phase": 3,
+      "description": "局域网设备发现（mDNS/NSD/UDP 广播）"
+    },
+    {
+      "id": "core.net.pair",
+      "risk": "sensitive",
+      "phase": 3,
+      "description": "与局域网设备配对和建立信任"
+    },
+    {
+      "id": "core.apps.query",
+      "risk": "normal",
+      "phase": 1,
+      "description": "查询已安装应用"
+    },
+    {
+      "id": "core.apps.launch",
+      "risk": "sensitive",
+      "phase": 1,
+      "description": "启动已声明的外部应用"
+    },
+    {
+      "id": "core.apps.result",
+      "risk": "sensitive",
+      "phase": 2,
+      "description": "接收外部应用返回结果/深链"
+    },
+    {
+      "id": "core.display.capture",
+      "risk": "dangerous",
+      "phase": 4,
+      "description": "捕获屏幕/虚拟显示内容（需系统录屏授权）"
+    },
+    {
+      "id": "core.display.present",
+      "risk": "sensitive",
+      "phase": 4,
+      "description": "创建或呈现显示表面/远端显示"
+    },
+    {
+      "id": "core.display.virtual",
+      "risk": "dangerous",
+      "phase": 4,
+      "description": "创建虚拟显示"
+    },
+    {
+      "id": "core.display.snapshot",
+      "risk": "dangerous",
+      "phase": 4,
+      "description": "截取当前屏幕"
+    },
+    {
+      "id": "core.display.brightness",
+      "risk": "sensitive",
+      "phase": 4,
+      "description": "读取/设置模块窗口亮度与查询亮度状态；系统级亮度/自动亮度另需 core.system.settings 与系统设置写入授权"
+    },
+    {
+      "id": "core.input.inject.pointer",
+      "risk": "dangerous",
+      "phase": 4,
+      "description": "注入指针/鼠标事件"
+    },
+    {
+      "id": "core.input.inject.key",
+      "risk": "dangerous",
+      "phase": 4,
+      "description": "注入键盘事件"
+    },
+    {
+      "id": "core.input.inject.gesture",
+      "risk": "dangerous",
+      "phase": 4,
+      "description": "注入触摸手势"
+    },
+    {
+      "id": "core.input.accessibility",
+      "risk": "dangerous",
+      "phase": 4,
+      "description": "使用无障碍服务（输入注入/窗口观察）"
+    },
+    {
+      "id": "core.input.capture",
+      "risk": "dangerous",
+      "phase": 4,
+      "description": "捕获/监听输入事件"
+    },
+    {
+      "id": "core.media.camera",
+      "risk": "dangerous",
+      "phase": 4,
+      "description": "使用摄像头"
+    },
+    {
+      "id": "core.media.microphone",
+      "risk": "dangerous",
+      "phase": 4,
+      "description": "使用麦克风"
+    },
+    {
+      "id": "core.media.playback",
+      "risk": "sensitive",
+      "phase": 4,
+      "description": "播放音频/视频"
+    },
+    {
+      "id": "core.media.record",
+      "risk": "dangerous",
+      "phase": 4,
+      "description": "录制音频/视频"
+    },
+    {
+      "id": "core.media.encode",
+      "risk": "sensitive",
+      "phase": 4,
+      "description": "使用硬件/软件编解码器"
+    },
+    {
+      "id": "core.system.boot",
+      "risk": "system",
+      "phase": 2,
+      "description": "开机自动启动"
+    },
+    {
+      "id": "core.system.foreground",
+      "risk": "sensitive",
+      "phase": 2,
+      "description": "运行前台服务/常驻后台"
+    },
+    {
+      "id": "core.system.wakelock",
+      "risk": "sensitive",
+      "phase": 2,
+      "description": "持有唤醒锁保持运行"
+    },
+    {
+      "id": "core.system.settings",
+      "risk": "dangerous",
+      "phase": 2,
+      "description": "修改系统设置/引导系统授权页"
+    },
+    {
+      "id": "core.system.install",
+      "risk": "dangerous",
+      "phase": 2,
+      "description": "安装/更新/卸载模块或应用包"
+    },
+    {
+      "id": "core.system.launcher",
+      "risk": "system",
+      "phase": 1,
+      "description": "作为默认桌面/启动器"
+    },
+    {
+      "id": "core.sensors.device",
+      "risk": "sensitive",
+      "phase": 4,
+      "description": "读取设备传感器（加速度、陀螺仪、磁力计、环境光、距离、旋转向量等）"
+    },
+    {
+      "id": "core.sensors.location",
+      "risk": "dangerous",
+      "phase": 4,
+      "description": "读取位置信息"
+    },
+    {
+      "id": "core.sensors.bluetooth",
+      "risk": "sensitive",
+      "phase": 4,
+      "description": "使用蓝牙"
+    },
+    {
+      "id": "core.sensors.usb",
+      "risk": "sensitive",
+      "phase": 4,
+      "description": "使用 USB 设备/主机模式"
+    },
+    {
+      "id": "core.notify.post",
+      "risk": "sensitive",
+      "phase": 2,
+      "description": "发布系统/框架通知"
+    },
+    {
+      "id": "core.notify.sound",
+      "risk": "normal",
+      "phase": 2,
+      "description": "播放提示音/震动"
+    },
+    {
+      "id": "core.clipboard.read",
+      "risk": "sensitive",
+      "phase": 2,
+      "description": "读取剪贴板"
+    },
+    {
+      "id": "core.clipboard.write",
+      "risk": "sensitive",
+      "phase": 2,
+      "description": "写入剪贴板"
+    },
+    {
+      "id": "core.events.publish",
+      "risk": "normal",
+      "phase": 1,
+      "description": "发布模块事件"
+    },
+    {
+      "id": "core.events.subscribe",
+      "risk": "normal",
+      "phase": 1,
+      "description": "订阅公共/声明的事件主题"
+    },
+    {
+      "id": "core.bridge.device",
+      "risk": "sensitive",
+      "phase": 3,
+      "description": "作为局域网设备桥接模块"
+    },
+    {
+      "id": "core.bridge.stream",
+      "risk": "sensitive",
+      "phase": 3,
+      "description": "建立/接收音视频或文件流通道"
+    },
+    {
+      "id": "core.bridge.session",
+      "risk": "sensitive",
+      "phase": 3,
+      "description": "管理远端设备会话"
+    },
+    {
+      "id": "core.config.read",
+      "risk": "normal",
+      "phase": 1,
+      "description": "读取框架/模块配置"
+    },
+    {
+      "id": "core.config.write",
+      "risk": "normal",
+      "phase": 1,
+      "description": "写入模块配置"
+    },
+    {
+      "id": "core.diag.read",
+      "risk": "sensitive",
+      "phase": 1,
+      "description": "读取诊断/日志信息"
+    },
+    {
+      "id": "core.media.volume",
+      "risk": "sensitive",
+      "phase": 4,
+      "description": "读取/设置系统媒体音量、静音与取消静音"
+    },
+    {
+      "id": "core.system.alarm",
+      "risk": "sensitive",
+      "phase": 2,
+      "description": "设置/取消闹钟、倒计时与提醒（使用精确闹钟调度）"
+    },
+    {
+      "id": "core.system.browser",
+      "risk": "sensitive",
+      "phase": 2,
+      "description": "在系统浏览器中打开网页链接"
+    }
   ]
 }

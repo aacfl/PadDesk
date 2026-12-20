@@ -11,6 +11,7 @@ public class BootReceiver extends BroadcastReceiver {
         if (intent == null || !Intent.ACTION_BOOT_COMPLETED.equals(intent.getAction())) return;
         LogService.init(context);
         LogService.i("BootReceiver", "boot completed, starting PadDesk");
+        try { AlarmService.rescheduleAll(context); } catch (Exception ignored) {}
         Intent launch = new Intent(context, MainActivity.class);
         launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         context.startActivity(launch);

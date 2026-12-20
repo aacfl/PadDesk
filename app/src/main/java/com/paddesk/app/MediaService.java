@@ -9,6 +9,7 @@ import android.graphics.SurfaceTexture;
 import android.graphics.YuvImage;
 import android.hardware.Camera;
 import android.media.AudioFormat;
+import android.media.AudioManager;
 import android.media.AudioRecord;
 import android.media.MediaCodecInfo;
 import android.media.MediaCodecList;
@@ -17,15 +18,19 @@ import android.media.MediaRecorder;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
+import android.speech.tts.TextToSpeech;
+import android.util.Base64;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.ByteArrayOutputStream;
 import java.io.File;
+import java.io.FileOutputStream;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -49,6 +54,9 @@ public final class MediaService {
         int cameraWidth;
         int cameraHeight;
         MediaPlayer player;
+        volatile boolean paused;
+        volatile boolean completed;
+        File tempFile;
         MediaRecorder recorder;
         String path;
         long startedAt;
@@ -61,6 +69,10 @@ public final class MediaService {
     private final StreamService streams;
     private final Map<String, Session> sessions = new HashMap<>();
     private int seq = 0;
+    private TextToSpeech tts;
+    private volatile boolean ttsReady = false;
+    private volatile boolean ttsFailed = false;
+    private final Object ttsLock = new Object();
 
     public MediaService(Context context, EventBus events, StreamService streams) {
         this.context = context.getApplicationContext();
@@ -347,12 +359,31 @@ public final class MediaService {
 
     public JSONObject playbackStart(String moduleId, JSONObject args) throws Exception {
         String uri = args.optString("uri", "");
-        if (uri.isEmpty()) return error("PAD-MED-003", "uri is required", false);
-        Session s = new Session();
+        String dataB64 = args.optString("dataBase64", "");
+        if (uri.isEmpty() && dataB64.isEmpty()) return error("PAD-MED-003", "uri or dataBase64 is required", false);
+        List<Session> previous = new ArrayList<>();
+        synchronized (this) {
+            for (Session x : sessions.values()) {
+                if ("playback".equals(x.kind) && x.running) previous.add(x);
+            }
+        }
+        for (Session x : previous) stopSession(x);
+        final Session s = new Session();
         s.id = "media-" + (++seq);
         s.moduleId = moduleId;
         s.kind = "playback";
         try {
+            if (!dataB64.isEmpty()) {
+                byte[] bytes = Base64.decode(dataB64, Base64.DEFAULT);
+                String ext = args.optString("extension", "mp3").replaceAll("[^a-zA-Z0-9]", "");
+                if (ext.isEmpty()) ext = "mp3";
+                File tmp = new File(context.getCacheDir(), "pdplay-" + s.id + "." + ext);
+                FileOutputStream fos = new FileOutputStream(tmp);
+                fos.write(bytes);
+                fos.close();
+                s.tempFile = tmp;
+                uri = tmp.getAbsolutePath();
+            }
             MediaPlayer mp = new MediaPlayer();
             mp.setDataSource(uri);
             mp.prepare();
@@ -361,21 +392,199 @@ public final class MediaService {
             if (vol < 0f) vol = 0f;
             if (vol > 1f) vol = 1f;
             mp.setVolume(vol, vol);
+            mp.setOnCompletionListener(player -> {
+                s.completed = true;
+                try {
+                    JSONObject payload = new JSONObject();
+                    payload.put("sessionId", s.id);
+                    events.publishTo(s.moduleId, "core", "core.media.playback.completed", payload);
+                } catch (Exception ignored) {
+                }
+            });
             mp.start();
             s.player = mp;
         } catch (Exception e) {
+            if (s.tempFile != null) { try { s.tempFile.delete(); } catch (Exception ignored) {} }
             return error("PAD-MED-007", "playback failed: " + e.getMessage(), true);
         }
         s.running = true;
-        sessions.put(s.id, s);
+        synchronized (this) {
+            sessions.put(s.id, s);
+        }
         AuditService.record(context, moduleId, "media.playback.start", new JSONObject().put("sessionId", s.id));
-        return ok(new JSONObject().put("sessionId", s.id));
+        JSONObject result = new JSONObject();
+        result.put("sessionId", s.id);
+        try { result.put("durationMs", s.player.getDuration()); } catch (Exception ignored) {}
+        return ok(result);
     }
 
     public JSONObject playbackStop(String moduleId, JSONObject args) throws Exception {
         Session s = findSession(moduleId, args.optString("sessionId", ""));
         if (s == null || !"playback".equals(s.kind)) return error("PAD-MED-003", "playback session not found", false);
         stopSession(s);
+        return ok(new JSONObject().put("stopped", true));
+    }
+
+    private JSONObject playbackState(Session s) throws Exception {
+        JSONObject result = new JSONObject();
+        result.put("sessionId", s.id);
+        result.put("paused", s.paused);
+        result.put("completed", s.completed);
+        boolean playing = false;
+        try { playing = s.player != null && s.player.isPlaying(); } catch (Exception ignored) {}
+        result.put("playing", playing);
+        try { result.put("positionMs", s.player != null ? s.player.getCurrentPosition() : 0); } catch (Exception ignored) {}
+        try { result.put("durationMs", s.player != null ? s.player.getDuration() : -1); } catch (Exception ignored) {}
+        return result;
+    }
+
+    public JSONObject playbackPause(String moduleId, JSONObject args) throws Exception {
+        Session s = findSession(moduleId, args.optString("sessionId", ""));
+        if (s == null || !"playback".equals(s.kind)) return error("PAD-MED-003", "playback session not found", false);
+        try {
+            if (s.player != null && s.player.isPlaying()) {
+                s.player.pause();
+                s.paused = true;
+            }
+        } catch (Exception e) {
+            return error("PAD-MED-007", "pause failed: " + e.getMessage(), true);
+        }
+        return ok(playbackState(s));
+    }
+
+    public JSONObject playbackResume(String moduleId, JSONObject args) throws Exception {
+        Session s = findSession(moduleId, args.optString("sessionId", ""));
+        if (s == null || !"playback".equals(s.kind)) return error("PAD-MED-003", "playback session not found", false);
+        try {
+            if (s.player != null && s.paused) {
+                s.player.start();
+                s.paused = false;
+            }
+        } catch (Exception e) {
+            return error("PAD-MED-007", "resume failed: " + e.getMessage(), true);
+        }
+        return ok(playbackState(s));
+    }
+
+    public JSONObject playbackStatus(String moduleId, JSONObject args) throws Exception {
+        Session s = findSession(moduleId, args.optString("sessionId", ""));
+        if (s == null || !"playback".equals(s.kind)) return error("PAD-MED-003", "playback session not found", false);
+        return ok(playbackState(s));
+    }
+
+    private int audioStream(String name) {
+        if ("ring".equals(name)) return AudioManager.STREAM_RING;
+        if ("alarm".equals(name)) return AudioManager.STREAM_ALARM;
+        if ("notification".equals(name)) return AudioManager.STREAM_NOTIFICATION;
+        if ("call".equals(name)) return AudioManager.STREAM_VOICE_CALL;
+        if ("system".equals(name)) return AudioManager.STREAM_SYSTEM;
+        return AudioManager.STREAM_MUSIC;
+    }
+
+    private JSONObject volumeState(AudioManager am, int stream, String name) throws Exception {
+        int max = Math.max(1, am.getStreamMaxVolume(stream));
+        int level = am.getStreamVolume(stream);
+        boolean muted;
+        try { muted = am.isStreamMute(stream); } catch (Exception e) { muted = level == 0; }
+        JSONObject result = new JSONObject();
+        result.put("stream", name);
+        result.put("level", level);
+        result.put("max", max);
+        result.put("percent", Math.round(level * 100f / max));
+        result.put("muted", muted);
+        return result;
+    }
+
+    public JSONObject volumeGet(JSONObject args) throws Exception {
+        AudioManager am = (AudioManager) context.getSystemService(Context.AUDIO_SERVICE);
+        if (am == null) return error("PAD-MED-007", "audio service unavailable", false);
+        String name = args.optString("stream", "music");
+        try {
+            return ok(volumeState(am, audioStream(name), name));
+        } catch (Exception e) {
+            return error("PAD-MED-007", "volume get failed: " + e.getMessage(), false);
+        }
+    }
+
+    public JSONObject volumeSet(JSONObject args) throws Exception {
+        AudioManager am = (AudioManager) context.getSystemService(Context.AUDIO_SERVICE);
+        if (am == null) return error("PAD-MED-007", "audio service unavailable", false);
+        String name = args.optString("stream", "music");
+        int stream = audioStream(name);
+        try {
+            int max = Math.max(1, am.getStreamMaxVolume(stream));
+            if (args.has("muted")) {
+                am.adjustStreamVolume(stream, args.optBoolean("muted", false) ? AudioManager.ADJUST_MUTE : AudioManager.ADJUST_UNMUTE, 0);
+            }
+            if (args.has("level") || args.has("percent")) {
+                int level;
+                if (args.has("level")) {
+                    level = args.optInt("level", am.getStreamVolume(stream));
+                } else {
+                    double pct = args.optDouble("percent", 50.0);
+                    level = (int) Math.round(Math.max(0, Math.min(100, pct)) * max / 100.0);
+                }
+                level = Math.max(0, Math.min(max, level));
+                am.setStreamVolume(stream, level, 0);
+            }
+            return ok(volumeState(am, stream, name));
+        } catch (Exception e) {
+            return error("PAD-MED-007", "volume set failed: " + e.getMessage(), false);
+        }
+    }
+
+    private boolean ensureTts() {
+        synchronized (ttsLock) {
+            if (ttsReady) return true;
+            if (ttsFailed) return false;
+            final CountDownLatch latch = new CountDownLatch(1);
+            try {
+                tts = new TextToSpeech(context, status -> {
+                    ttsReady = status == TextToSpeech.SUCCESS;
+                    if (!ttsReady) ttsFailed = true;
+                    latch.countDown();
+                });
+            } catch (Exception e) {
+                ttsFailed = true;
+                return false;
+            }
+            try { latch.await(3000, TimeUnit.MILLISECONDS); } catch (Exception ignored) {}
+            if (!ttsReady) {
+                ttsFailed = true;
+                try { if (tts != null) tts.shutdown(); } catch (Exception ignored) {}
+                tts = null;
+            }
+            return ttsReady;
+        }
+    }
+
+    public JSONObject ttsSpeak(JSONObject args) throws Exception {
+        String text = args.optString("text", "").trim();
+        if (text.isEmpty()) return error("PAD-RUN-004", "text is required", false);
+        if (text.length() > 4000) text = text.substring(0, 4000);
+        if (!ensureTts()) return error("PAD-CAP-003", "TTS engine unavailable", true);
+        try {
+            int lang = tts.setLanguage(Locale.SIMPLIFIED_CHINESE);
+            if (lang == TextToSpeech.LANG_MISSING_DATA || lang == TextToSpeech.LANG_NOT_SUPPORTED) {
+                int fallback = tts.setLanguage(Locale.getDefault());
+                if (fallback == TextToSpeech.LANG_MISSING_DATA || fallback == TextToSpeech.LANG_NOT_SUPPORTED) {
+                    return error("PAD-MED-003", "TTS language not supported", false);
+                }
+            }
+            float rate = (float) Math.max(0.3, Math.min(2.5, args.optDouble("rate", 1.0)));
+            float pitch = (float) Math.max(0.5, Math.min(2.0, args.optDouble("pitch", 1.0)));
+            tts.setSpeechRate(rate);
+            tts.setPitch(pitch);
+            int r = tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "pd-" + System.currentTimeMillis());
+            if (r != TextToSpeech.SUCCESS) return error("PAD-CAP-003", "TTS speak failed", true);
+            return ok(new JSONObject().put("speaking", true));
+        } catch (Exception e) {
+            return error("PAD-MED-007", "TTS failed: " + e.getMessage(), true);
+        }
+    }
+
+    public JSONObject ttsStop() throws Exception {
+        try { if (tts != null) tts.stop(); } catch (Exception ignored) {}
         return ok(new JSONObject().put("stopped", true));
     }
 
@@ -466,6 +675,7 @@ public final class MediaService {
             NotifyHelper.cancel(context, NOTIFY_CAMERA);
         } else if ("playback".equals(s.kind)) {
             try { if (s.player != null) { s.player.stop(); s.player.release(); } } catch (Exception ignored) {}
+            if (s.tempFile != null) { try { s.tempFile.delete(); } catch (Exception ignored) {} s.tempFile = null; }
         } else if ("record".equals(s.kind)) {
             try { if (s.recorder != null) { s.recorder.stop(); s.recorder.release(); } } catch (Exception ignored) {}
             NotifyHelper.cancel(context, NOTIFY_RECORD);
@@ -485,5 +695,9 @@ public final class MediaService {
     public synchronized void closeAll() {
         List<Session> all = new ArrayList<>(sessions.values());
         for (Session s : all) stopSession(s);
+        try { if (tts != null) tts.shutdown(); } catch (Exception ignored) {}
+        tts = null;
+        ttsReady = false;
+        ttsFailed = false;
     }
 }
