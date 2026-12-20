@@ -12,6 +12,12 @@
   const widgetsSection = $("widgets-section");
   const widgetsEl = $("widgets");
   const widgetCountEl = $("widget-count");
+  const widgetsNav = $("widgets-nav");
+  const widgetsPrev = $("widgets-prev");
+  const widgetsNext = $("widgets-next");
+  const modulesNav = $("modules-nav");
+  const modulesPrev = $("modules-prev");
+  const modulesNext = $("modules-next");
   const MAX_WIDGETS = 4;
   const widgetEntries = new Map();
   const toastEl = $("toast");
@@ -29,6 +35,64 @@
   let netPairModalPairId = null;
   let netPinPairId = null;
   let moduleList = [];
+
+  function bindRowNav(el, nav, prev, next) {
+    const step = () => Math.max(200, Math.round(el.clientWidth * 0.72));
+    const update = () => {
+      const scrollable = el.scrollWidth > el.clientWidth + 2;
+      nav.classList.toggle("hidden", !scrollable);
+      if (!scrollable) return;
+      prev.disabled = el.scrollLeft <= 1;
+      next.disabled = el.scrollLeft + el.clientWidth >= el.scrollWidth - 2;
+    };
+    prev.addEventListener("click", () => el.scrollBy({ left: -step(), behavior: "smooth" }));
+    next.addEventListener("click", () => el.scrollBy({ left: step(), behavior: "smooth" }));
+    el.addEventListener("scroll", update, { passive: true });
+    window.addEventListener("resize", update);
+    return update;
+  }
+
+  function enableTouchDrag(el) {
+    let startX = 0;
+    let startLeft = 0;
+    let tracking = false;
+    let dragged = false;
+    el.addEventListener("touchstart", (e) => {
+      if (e.touches.length !== 1) return;
+      tracking = true;
+      dragged = false;
+      startX = e.touches[0].clientX;
+      startLeft = el.scrollLeft;
+    }, { passive: true });
+    el.addEventListener("touchmove", (e) => {
+      if (!tracking || e.touches.length !== 1) return;
+      const dx = e.touches[0].clientX - startX;
+      if (!dragged && Math.abs(dx) > 8) dragged = true;
+      if (!dragged) return;
+      el.scrollLeft = startLeft - dx;
+      if (e.cancelable) e.preventDefault();
+    }, { passive: false });
+    const finish = () => {
+      tracking = false;
+      if (dragged) {
+        el.dataset.dragged = "1";
+        setTimeout(() => { delete el.dataset.dragged; }, 80);
+      }
+    };
+    el.addEventListener("touchend", finish);
+    el.addEventListener("touchcancel", finish);
+    el.addEventListener("click", (e) => {
+      if (el.dataset.dragged) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    }, true);
+  }
+
+  enableTouchDrag(widgetsEl);
+  enableTouchDrag(modulesEl);
+  const updateWidgetsNav = bindRowNav(widgetsEl, widgetsNav, widgetsPrev, widgetsNext);
+  const updateModulesNav = bindRowNav(modulesEl, modulesNav, modulesPrev, modulesNext);
   const serviceFrames = new Map();
   const serviceRegistered = new Map();
   const serviceWaiters = new Map();
@@ -203,6 +267,7 @@
     });
     if (!active.length) {
       widgetsSection.classList.add("hidden");
+      widgetsNav.classList.add("hidden");
       widgetCountEl.textContent = "";
       return;
     }
@@ -220,6 +285,7 @@
         applyWidgetConfig(entry, item);
       }
     });
+    requestAnimationFrame(updateWidgetsNav);
   }
 
   function overlaysOpen() {
@@ -437,6 +503,7 @@
     $("module-count").textContent = "共 " + list.length + " 个模块 · 点击卡片打开";
     if (!list.length) {
       emptyEl.classList.remove("hidden");
+      requestAnimationFrame(updateModulesNav);
       return;
     }
     emptyEl.classList.add("hidden");
@@ -500,6 +567,7 @@
       card.addEventListener("click", () => openModule(item));
       modulesEl.appendChild(card);
     });
+    requestAnimationFrame(updateModulesNav);
   }
 
   async function loadModules() {
