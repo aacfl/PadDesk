@@ -278,6 +278,25 @@ public final class LocalServer {
                 if (!"POST".equals(method)) { sendError(socket, 405, "PAD-RUN-004", "method not allowed", false, null); return; }
                 handleModuleClose(socket, body);
                 return;
+            case "/api/display/settings": {
+                if ("GET".equals(method)) {
+                    sendJson(socket, 200, display.settingsGet());
+                } else if ("POST".equals(method)) {
+                    JSONObject req = body.length > 0 ? new JSONObject(new String(body, StandardCharsets.UTF_8)) : new JSONObject();
+                    sendJson(socket, 200, display.settingsSet(req));
+                } else {
+                    sendError(socket, 405, "PAD-RUN-004", "method not allowed", false, null);
+                }
+                return;
+            }
+            case "/api/display/write-settings":
+                if (!"POST".equals(method)) { sendError(socket, 405, "PAD-RUN-004", "method not allowed", false, null); return; }
+                sendJson(socket, 200, display.openWriteSettings());
+                return;
+            case "/api/display/idle":
+                if (!"GET".equals(method)) { sendError(socket, 405, "PAD-RUN-004", "method not allowed", false, null); return; }
+                sendJson(socket, 200, display.idleInfo());
+                return;
             case "/api/network":
                 if (!"GET".equals(method)) { sendError(socket, 405, "PAD-RUN-004", "method not allowed", false, null); return; }
                 sendJson(socket, 200, network.status());

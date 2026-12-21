@@ -2,7 +2,7 @@
 
 > 把一台 Android 7.1 旧平板变成**可独立安装模块的桌面摆件与设备能力宿主**：框架只负责显示、切换、发现与能力仲裁，所有业务功能都是可插拔的独立模块。
 
-- 当前版本：`0.9.0`（API Level 1，模块清单 Schema v1，规范基线 v1.3）
+- 当前版本：`0.10.0`（API Level 1，模块清单 Schema v1，规范基线 v1.4）
 - 目标设备：希沃 XP22A（Android 7.1.2 / API 25 / 2GB RAM / 非 root / arm64-v8a）
 - 渲染内核：内嵌 Mozilla GeckoView 131（不依赖系统 WebView）
 - 展示页：[`docs/index.html`](docs/index.html)（可本地打开，也可开启 GitHub Pages 分享）
@@ -39,6 +39,7 @@ PadDesk 的做法是**契约先行、核心稳定、能力外置**：
 | 工具链 | 本机 `paddesk-tool`（env/new/validate/pack/inspect/discover/pair/deploy/modules/logs/remove）、模块与插件模板、AIDL 契约、协议测试对端 `lan-test-peer.py` |
 | 示例模块 | `clock`（桌面时钟，web）、`chat`（Chatbox 应用，app）、`macrodeck`（Macro Deck 3 宏键盘面板，web） |
 | 主页小部件 | 0.6.0 新增：`ui.defaultMode="widget"`，主页最多嵌入 4 个小部件，支持展开全屏、可见性通知、按需自动重载与差异更新；0.8.2 改为横向滑动紧凑卡片 |
+| 显示设置 | 0.10.0 新增：Shell「设置 → 屏幕亮度」，含手动亮度、自动亮度、息屏时间、睡眠模式（定时低亮度+短息屏）、模拟息屏显示（低亮度黑底时钟）；框架不再无条件常亮 |
 | 无线模块部署 | 0.9.0 新增：电脑端经 P3 局域网加密通道配对后，直接上传并原子安装/更新/移除 web 模块（`module.deploy` / `module.inspect` 能力、`module.*` RPC 与 `module.package` 流），不依赖 ADB 与安卓系统；框架 APK 自身 OTA 仍需系统安装确认 |
 | 真机验证 | 在 XP22A 上完成配对/重配/撤销、会话认证、RPC、流 pause/resume、平板主动配对 mock-host 验证（`lan-test-peer.py` 11/11 通过）；0.6.0 完成多小部件隔离、展开/返回、可见性、自动重载与超限回退卡片验证；0.9.0 完成无线配对请求 `module.deploy/module.inspect`、`paddesk-tool modules/logs/deploy/remove` 对米家模块与临时测试模块的真机验证 |
 
@@ -80,7 +81,7 @@ PadDesk 的做法是**契约先行、核心稳定、能力外置**：
 
 ---
 
-## 四、规范体系（正式基线 v1.3）
+## 四、规范体系（正式基线 v1.4）
 
 | 文档 | 内容 |
 |---|---|
@@ -171,7 +172,16 @@ PadDesk.visibility.isVisible();                         // 当前是否可见
 - **工具链**：`paddesk-tool discover / pair / deploy / modules / logs / remove`，状态文件默认 `~/.paddesk_lan_peer.json`，依赖 Python `cryptography`
 - **框架 OTA**：非 root 设备无法静默安装 APK，框架自身升级仍由用户确认系统安装；无线 OTA 作为后续独立流程
 
-### 5.8 模块生态与示例
+### 5.8 显示设置（0.10.0）
+
+- **入口**：Shell 顶部「设置」→「屏幕亮度」，状态保存到 `files/framework/display.json`
+- **手动调节**：0–255 亮度滑块，写系统亮度（需 `WRITE_SETTINGS`，未授权时退化为窗口亮度）
+- **自动亮度**：切换系统自动亮度模式，要求存在环境光传感器且已授予 `WRITE_SETTINGS`
+- **息屏时间**：15 秒 / 30 秒 / 1 / 2 / 5 / 10 / 30 分钟 / 永不；框架启动时不再强制 `FLAG_KEEP_SCREEN_ON`
+- **睡眠模式**：设定开始/结束时段，时段内自动最低亮度、释放常亮并按 15 秒允许息屏，结束后恢复
+- **息屏显示**：静置达到息屏时间后以最低亮度显示黑底时钟，轻触唤醒；非 root 设备非硬件级 AOD，屏幕背光仍点亮
+
+### 5.9 模块生态与示例
 
 | 模块 | 类型 | 说明 |
 |---|---|---|
@@ -299,13 +309,13 @@ python3 tools/lan-test-peer.py --help
 
 ## 九、分阶段实施路线与当前状态
 
-| 阶段 | 内容 | 状态（0.9.0） |
+| 阶段 | 内容 | 状态（0.10.0） |
 |---|---|---|
-| P0 规范 | 总规范 + 清单 Schema + 权限/错误码表 + LAN/设备/插件详细规范 + 小部件模式与无线部署规范 | 已完成（v1.3） |
+| P0 规范 | 总规范 + 清单 Schema + 权限/错误码表 + LAN/设备/插件详细规范 + 小部件模式与无线部署规范 | 已完成（v1.4） |
 | P1 核心加固 | 清单校验/版本兼容、模块来源隔离、Bridge 令牌、权限管理、存储、日志/诊断、崩溃恢复、主页小部件模式 | 已完成 |
 | P2 插件体系 | 插件 APK 发现/绑定、AIDL 接口、能力注册、前台服务、权限审计 | 基础完成；独立前台服务与插件崩溃重绑待补 |
 | P3 网络与设备 | NetworkService、PeerManager、LAN 协议、发现/配对/TLS、流通道、重连、无线模块部署 | 已完成基础运行时与无线模块部署；副屏/控制栏等业务插件待基于该标准开发 |
-| P4 显示/输入/媒体 | Display/Input/Media/SensorService、亮度、录屏、无障碍输入、副屏示例 | 部分完成；无障碍输入注入与硬件能力插件化待实现 |
+| P4 显示/输入/媒体 | Display/Input/Media/SensorService、亮度、息屏时间/睡眠模式/模拟息屏显示、录屏、无障碍输入、副屏示例 | 部分完成；无障碍输入注入与硬件能力插件化待实现 |
 | P5 工具链 | `.pdpkg` 打包/校验 CLI、模板、SDK、无线配对/部署/检查 CLI、自动化测试、发布签名、离线依赖仓库 | 部分完成；自动化测试与离线仓库待完善 |
 
 ---

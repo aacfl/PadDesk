@@ -1,7 +1,7 @@
 # PadDesk 框架标准规范（Framework Specification）
 
-- 文档版本：1.3
-- 目标框架版本：0.9.x（规范先行，运行时逐步对齐；P4 接口先标准化）
+- 文档版本：1.4
+- 目标框架版本：0.10.x（规范先行，运行时逐步对齐；P4 接口先标准化）
 - 适用设备：希沃 XP22A（Android 7.1.2 / API 25，2GB RAM，非 root），同时为后续 Android 版本保留迁移边界
 - 状态：正式基线规范。后续任何模块、插件、原生能力、局域网设备、副屏/输入/媒体/传感器功能都以此为准。
 - 配套详细规范：
@@ -223,6 +223,17 @@ discovered → validating → installed → disabled/enabled
 - **检查**：`module.list` 返回框架版本与模块列表（含 `compatible/runtimeSupported/installed/reason`）；`module.logs` 返回框架最近日志；Shell 首页定时刷新（15 秒）或手动刷新即可看到新模块。
 - **工具链**：`tools/paddesk-tool` 新增 `discover / pair / deploy / modules / logs / remove` 子命令；`deploy` 接受模块目录（自动校验并打包 `.pdpkg`）或现成 `.pdpkg`，适合 AI Agent 调用。
 - **框架 APK 本身**：0.9.0 的无线部署只覆盖模块；框架 APK 的无线 OTA 需要 Android 系统安装确认（非 root 设备无法静默安装），后续可作为独立更新流程实现“无线下载 + 平板确认安装”。
+
+### 4.8 显示设置（0.10.0）
+
+框架 Shell 新增「设置」入口，首个设置为「屏幕亮度」，用于解决旧平板长期常亮耗电问题；设置状态保存在 `files/framework/display.json`，通过本地接口 `/api/display/settings`（GET/POST）、`/api/display/write-settings`、`/api/display/idle` 由 Shell 管理。
+
+- **手动调节**：滑块 0–255 调整系统亮度（`Settings.System.SCREEN_BRIGHTNESS`，需 `WRITE_SETTINGS`）；无写入权限时降级为当前窗口亮度覆盖。
+- **自动亮度**：切换系统 `SCREEN_BRIGHTNESS_MODE`；必须同时存在环境光传感器且已授予 `WRITE_SETTINGS`，否则返回 `PAD-DSP-006` / `PAD-DSP-007`，不伪造自动亮度。
+- **息屏时间**：写入 `Settings.System.SCREEN_OFF_TIMEOUT`（15 秒～30 分钟）；选择「永不」由框架通过 `FLAG_KEEP_SCREEN_ON` 保持常亮。框架启动时不再无条件常亮，默认遵循系统息屏时间。
+- **睡眠模式**：开关 + 开始/结束时间（默认 22:00–07:00，支持跨午夜）；时段内自动降到最低亮度、释放常亮并按 15 秒允许息屏，时段结束后恢复用户亮度与息屏设置；框架每 15 秒检查一次并立即响应设置变更。
+- **息屏显示**：开关 +「立即进入」；开启后框架保持唤醒，Shell 按 `/api/display/idle` 的触摸空闲时长在达到息屏时间后显示黑底低亮度时钟，轻触任意位置退出并恢复亮度。受 Android 7.1 非 root 限制，本机不是硬件级 AOD，屏幕背光仍点亮，仅作为低亮度桌面时钟模式。
+- **说明与限制**：`WRITE_SETTINGS` 未授予时 Shell 提供「去授权」跳转系统页；所有设置仅作用于框架自身与系统显示设置，不改变模块私有数据。
 
 ---
 
@@ -628,7 +639,7 @@ await PadDesk.invoke("net.lan.discover", { timeoutMs: 3000 });
 | P1 核心加固 | 清单校验/版本兼容、每模块独立来源与沙箱、Bridge 令牌、权限管理、配置/状态存储、日志/诊断、崩溃恢复、全屏/默认桌面/开机自启、主页小部件宿主 | 已完成：随机令牌核心 API、每模块独立本地来源 + CSP + 沙箱 iframe、JS Bridge、权限默认拒绝/弹窗/持久化、模块原子配置存储、环形日志与诊断页、GeckoView 会话崩溃恢复、沉浸式全屏、开机自启接收器、清单兼容校验；0.6.0 新增小部件模式（`ui.defaultMode=widget`、`ui.widget`、`/api/open?mode=widget`、多 iframe RPC 路由、可见性通知、最多 4 个小部件与差异更新） |
 | P2 插件体系 | 插件 APK 发现/绑定、AIDL 接口、能力注册、前台服务、权限审计 | 基础已完成：插件 APK 发现与清单校验、首次安装授权确认与持久化、AIDL 绑定与能力调用、权限/能力/插件审计（`audit.log`）、插件管理页；独立前台服务与插件崩溃/重绑完善待补 |
 | P3 网络与设备 | NetworkService、PeerManager、LAN 协议、发现/配对/TLS、流通道、重连 | 已完成基础运行时：UDP 45892 + NSD 发现、TLS 1.2 + 自签证书/指纹固定、PIN 配对与确认/锁定/过期/撤销、信任与密钥存储、两轮会话握手/心跳/退避重连、RPC 幂等与限流、24 字节帧头流通道与背压、明文兼容模式（默认关闭）、`network.*` 模块能力与 `core.net.*` 事件、局域网管理页与审计；0.9.0 新增无线模块部署（`module.*` RPC、`module.package` 流上传、校验/原子安装/回滚、`paddesk-tool deploy`）；副屏/控制栏等具体业务插件待后续基于该标准开发 |
-| P4 显示/输入/媒体 | DisplayService/InputService/MediaService/SensorService、亮度/自动亮度、录屏插件、无障碍输入插件、副屏/控制栏示例 | 部分完成：内置 SensorService（可用性/订阅/读取）、DisplayService（窗口/系统/自动亮度、MediaProjection 录屏 JPEG 帧流）、MediaService（麦克风/摄像头预览与拍照/播放/录音/编码器查询）、事件总线与字节流通道、前台活动通知；无障碍输入注入与硬件能力插件化待实现 |
+| P4 显示/输入/媒体 | DisplayService/InputService/MediaService/SensorService、亮度/自动亮度、录屏插件、无障碍输入插件、副屏/控制栏示例 | 部分完成：内置 SensorService（可用性/订阅/读取）、DisplayService（窗口/系统/自动亮度、MediaProjection 录屏 JPEG 帧流、Shell 显示设置：手动/自动亮度、息屏时间、睡眠模式、模拟息屏显示）、MediaService（麦克风/摄像头预览与拍照/播放/录音/编码器查询）、事件总线与字节流通道、前台活动通知；无障碍输入注入与硬件能力插件化待实现 |
 | P5 工具链 | `.pdpkg` 打包/校验 CLI、模块模板、SDK、自动化测试、发布签名、离线依赖仓库 | 部分：手动构建脚本 + 本机 `tools/`（`paddesk-tool`、模板、SDK/AIDL、插件构建脚本）；0.9.0 新增 `paddesk-tool discover/pair/deploy/modules/logs/remove` 无线部署与检查命令；自动化测试与离线仓库待完善 |
 
 > 在 P2–P4 完成前，现有 `web`/`app` 模块继续可用；新功能应优先按规范设计接口，避免把临时逻辑写进 Shell/Core。规范新增的权限/错误码已进入目录，运行时在对应阶段实现能力前会拒绝未实现的调用并返回标准错误。
@@ -637,7 +648,7 @@ await PadDesk.invoke("net.lan.discover", { timeoutMs: 3000 });
 
 ## 16. 已知限制与关键决策
 
-- **Android 7.1 限制**：MediaProjection 必须用户确认；输入注入依赖无障碍服务且需用户手动开启；非 root 无法实现系统级扩展桌面/静默安装/真正 USB HID 设备模式；后台保活受系统限制；修改系统亮度/自动亮度需 `WRITE_SETTINGS` 用户授权（`Settings.ACTION_MANAGE_WRITE_SETTINGS`）。
+- **Android 7.1 限制**：MediaProjection 必须用户确认；输入注入依赖无障碍服务且需用户手动开启；非 root 无法实现系统级扩展桌面/静默安装/真正 USB HID 设备模式；后台保活受系统限制；修改系统亮度/自动亮度/息屏时间需 `WRITE_SETTINGS` 用户授权（`Settings.ACTION_MANAGE_WRITE_SETTINGS`）；非 root 无法实现硬件级息屏显示，框架以最低亮度黑底时钟模拟。
 - **本机硬件实测（XP22A）**：系统特征声明摄像头（前后置、闪光灯、自动对焦）与麦克风；传感器仅暴露 `accelerometer`（重力）、`proximity`、`light`，未暴露 `gyroscope`/`magnetometer`；系统亮度设置存在（`screen_brightness`、`screen_brightness_mode`）。框架必须按实际探测结果返回可用性，不得模拟缺失硬件。
 - **GeckoView**：当前固定 131（非最新但可运行）；APK 体积约 75MB，内存占用需按 2GB 设备预算管理；升级引擎需按兼容矩阵回归测试。
 - **存储**：当前 `/sdcard/PadDesk` 适用于这台 Android 7 平板；未来迁移由 `StorageProvider` 抽象承接。

@@ -43,7 +43,6 @@ public class MainActivity extends Activity {
         LogService.init(this);
         LogService.i(TAG, "onCreate");
         DisplayService.attachActivity(this);
-        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         applyImmersive();
 
         if (!hasStoragePermission()) {
@@ -59,6 +58,7 @@ public class MainActivity extends Activity {
         try {
             server = new LocalServer(this);
             server.start();
+            server.getDisplayService().applyInitial(this);
         } catch (Exception e) {
             LogService.e(TAG, "Failed to start local server: " + e.getMessage());
         }
@@ -189,11 +189,33 @@ public class MainActivity extends Activity {
     public void setWindowBrightness(float value) {
         try {
             WindowManager.LayoutParams params = getWindow().getAttributes();
-            params.screenBrightness = Math.max(0f, Math.min(1f, value));
+            params.screenBrightness = value < 0f
+                    ? WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+                    : Math.max(0f, Math.min(1f, value));
             getWindow().setAttributes(params);
         } catch (Exception e) {
             LogService.w(TAG, "setWindowBrightness failed: " + e.getMessage());
         }
+    }
+
+    public void setKeepScreenOn(boolean keep) {
+        try {
+            if (keep) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+            else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        } catch (Exception e) {
+            LogService.w(TAG, "setKeepScreenOn failed: " + e.getMessage());
+        }
+    }
+
+    @Override
+    public boolean dispatchTouchEvent(android.view.MotionEvent ev) {
+        if (server != null && ev != null) {
+            int action = ev.getActionMasked();
+            if (action == android.view.MotionEvent.ACTION_DOWN || action == android.view.MotionEvent.ACTION_MOVE) {
+                server.getDisplayService().noteInteraction();
+            }
+        }
+        return super.dispatchTouchEvent(ev);
     }
 
     /** Request Android runtime permissions from the foreground activity and wait for the result. */

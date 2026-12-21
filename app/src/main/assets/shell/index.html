@@ -25,6 +25,7 @@
           <div id="top-date" class="top-date">----</div>
         </div>
         <button id="refresh" class="ghost-btn" type="button">刷新</button>
+        <button id="settings-btn" class="ghost-btn" type="button">设置</button>
         <button id="network-btn" class="ghost-btn" type="button">局域网</button>
         <button id="plugins-btn" class="ghost-btn" type="button">插件</button>
         <button id="diag" class="ghost-btn" type="button">诊断</button>
@@ -103,6 +104,15 @@
     <div id="plugins-list" class="plugins-list"></div>
   </div>
 
+  <div id="settings-view" class="module-view hidden">
+    <div class="module-bar">
+      <button id="settings-close" class="back-btn" type="button">关闭设置</button>
+      <div class="module-title">设置</div>
+      <div id="settings-state" class="module-engine">屏幕亮度</div>
+    </div>
+    <div id="settings-content" class="plugins-list"></div>
+  </div>
+
   <div id="diag-view" class="module-view hidden">
     <div class="module-bar">
       <button id="diag-close" class="back-btn" type="button">关闭诊断</button>
@@ -179,6 +189,12 @@
         <button id="perm-allow" class="primary-btn" type="button">允许</button>
       </div>
     </div>
+  </div>
+
+  <div id="aod-view" class="aod hidden">
+    <div id="aod-time" class="aod-time">--:--</div>
+    <div id="aod-date" class="aod-date"></div>
+    <div class="aod-hint">轻触屏幕唤醒</div>
   </div>
 
   <div id="toast" class="toast hidden"></div>

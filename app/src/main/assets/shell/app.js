@@ -35,6 +35,21 @@
   let netPairModalPairId = null;
   let netPinPairId = null;
   let moduleList = [];
+  let displaySettings = null;
+  let aodActive = false;
+  let aodEntering = false;
+  let lastIdlePoll = 0;
+  let settingsRenderedKey = "";
+  const TIMEOUT_OPTIONS = [
+    { label: "15 秒", value: 15000 },
+    { label: "30 秒", value: 30000 },
+    { label: "1 分钟", value: 60000 },
+    { label: "2 分钟", value: 120000 },
+    { label: "5 分钟", value: 300000 },
+    { label: "10 分钟", value: 600000 },
+    { label: "30 分钟", value: 1800000 },
+    { label: "永不", value: -1 }
+  ];
 
   function bindRowNav(el, nav, prev, next) {
     const step = () => Math.max(200, Math.round(el.clientWidth * 0.72));
@@ -110,6 +125,12 @@
     const dateEl = $("top-date");
     if (timeEl.textContent !== time) timeEl.textContent = time;
     if (dateEl.textContent !== date) dateEl.textContent = date;
+    if (aodActive) {
+      const at = $("aod-time");
+      const ad = $("aod-date");
+      if (at) at.textContent = time;
+      if (ad) ad.textContent = date;
+    }
   }
 
   function toast(text) {
@@ -307,6 +328,8 @@
     return !moduleView.classList.contains("hidden")
       || !$("network-view").classList.contains("hidden")
       || !$("plugins-view").classList.contains("hidden")
+      || !$("settings-view").classList.contains("hidden")
+      || !$("aod-view").classList.contains("hidden")
       || !$("diag-view").classList.contains("hidden");
   }
 
@@ -1295,6 +1318,289 @@
     }
   }
 
+  // ---- Display settings (0.10.0) ----
+
+  function settingsRow(title, desc, control) {
+    const row = netEl("div", "settings-row");
+    const info = netEl("div", "settings-info");
+    info.appendChild(netEl("div", "settings-label", title));
+    if (desc) info.appendChild(netEl("div", "settings-desc", desc));
+    row.appendChild(info);
+    if (control) row.appendChild(control);
+    return row;
+  }
+
+  function settingsToggle(checked, disabled, onChange) {
+    const input = document.createElement("input");
+    input.type = "checkbox";
+    input.className = "settings-toggle";
+    input.checked = !!checked;
+    input.disabled = !!disabled;
+    input.addEventListener("change", () => onChange(input.checked));
+    return input;
+  }
+
+  function settingsSelect(options, value, onChange) {
+    const select = document.createElement("select");
+    select.className = "settings-select";
+    let matched = false;
+    options.forEach((opt) => {
+      const o = document.createElement("option");
+      o.value = String(opt.value);
+      o.textContent = opt.label;
+      if (Number(opt.value) === Number(value)) matched = true;
+      select.appendChild(o);
+    });
+    if (!matched) {
+      const o = document.createElement("option");
+      o.value = String(value);
+      o.textContent = Math.round(Number(value) / 1000) + " 秒";
+      select.appendChild(o);
+    }
+    select.value = String(value);
+    select.addEventListener("change", () => onChange(Number(select.value)));
+    return select;
+  }
+
+  function renderSettings() {
+    const box = $("settings-content");
+    if (!box) return;
+    const d = displaySettings;
+    if (!d) {
+      box.innerHTML = "";
+      box.appendChild(netEl("div", "plugin-empty", "正在读取屏幕设置…"));
+      return;
+    }
+    const b = d.brightness || {};
+    settingsRenderedKey = [d.sleepActive, d.aodActive].join("|");
+    box.innerHTML = "";
+
+    const card = netEl("div", "plugin-card settings-card");
+    const head = netEl("div", "plugin-head");
+    head.appendChild(netEl("div", "plugin-name", "屏幕亮度"));
+    const badges = netEl("div", "plugin-actions");
+    badges.style.marginTop = "0";
+    if (d.sleepActive) badges.appendChild(netEl("span", "net-badge warn", "睡眠时段中"));
+    if (d.aodActive) badges.appendChild(netEl("span", "net-badge ok", "息屏显示中"));
+    if (!b.canWriteSystem) badges.appendChild(netEl("span", "net-badge warn", "未授予修改系统设置"));
+    head.appendChild(badges);
+    card.appendChild(head);
+
+    // 1. Manual brightness
+    const brightControl = netEl("div", "settings-slider-wrap");
+    const slider = document.createElement("input");
+    slider.type = "range";
+    slider.className = "settings-slider";
+    slider.min = "0";
+    slider.max = "255";
+    slider.step = "1";
+    slider.value = String(Number(b.level) || 0);
+    const valueLabel = netEl("span", "settings-value", Math.round((Number(b.level) || 0) / 255 * 100) + "%");
+    slider.addEventListener("input", () => {
+      valueLabel.textContent = Math.round(Number(slider.value) / 255 * 100) + "%";
+    });
+    slider.addEventListener("change", () => {
+      saveDisplaySettings({ brightness: Number(slider.value) });
+    });
+    brightControl.appendChild(slider);
+    brightControl.appendChild(valueLabel);
+    card.appendChild(settingsRow("手动调节", "拖动滑块调整屏幕亮度，拖动后会切换为手动模式", brightControl));
+
+    // 2. Auto brightness
+    const autoControl = netEl("div", "settings-inline");
+    if (!b.hasLightSensor) {
+      autoControl.appendChild(netEl("span", "settings-hint", "本机没有环境光传感器"));
+    } else if (!b.canWriteSystem) {
+      autoControl.appendChild(netEl("span", "settings-hint", "需要系统设置写入权限"));
+      const grantBtn = netEl("button", "ghost-btn", "去授权");
+      grantBtn.type = "button";
+      grantBtn.addEventListener("click", async () => {
+        try {
+          const r = await apiPost("/api/display/write-settings", {});
+          if (!r || r.ok === false) toast("无法打开授权页：" + errorMessage(r));
+        } catch (err) {
+          toast("无法打开授权页：" + err.message);
+        }
+      });
+      autoControl.appendChild(grantBtn);
+    }
+    const autoToggle = settingsToggle(b.mode === "auto", !b.autoSupported, (checked) => {
+      saveDisplaySettings({ autoBrightness: checked }, checked ? "已开启自动亮度" : "已切换为手动亮度");
+    });
+    autoControl.appendChild(autoToggle);
+    card.appendChild(settingsRow("自动亮度", "根据环境光传感器自动调整系统亮度", autoControl));
+
+    // 3. Screen timeout
+    const timeoutValue = d.keepAwake ? -1 : Number(d.timeoutMs || 60000);
+    const timeoutSelect = settingsSelect(TIMEOUT_OPTIONS, timeoutValue, (value) => {
+      saveDisplaySettings({ timeoutMs: value });
+    });
+    card.appendChild(settingsRow("息屏时间", "无操作后自动关闭屏幕的时间；选择“永不”则保持常亮", timeoutSelect));
+
+    // 4. Sleep mode
+    const sleepControl = netEl("div", "settings-inline");
+    const sleepToggle = settingsToggle(d.sleepMode, false, (checked) => {
+      saveDisplaySettings({ sleepMode: checked }, checked ? "已开启睡眠模式" : "已关闭睡眠模式");
+    });
+    sleepControl.appendChild(sleepToggle);
+    card.appendChild(settingsRow("睡眠模式", "在设定时段内自动降到最低亮度，并按 15 秒息屏", sleepControl));
+
+    if (d.sleepMode) {
+      const sleepTimes = netEl("div", "settings-inline settings-times");
+      const startLabel = netEl("span", "settings-hint", "开始");
+      const startInput = document.createElement("input");
+      startInput.type = "time";
+      startInput.className = "settings-time";
+      startInput.value = d.sleepStart || "22:00";
+      startInput.addEventListener("change", () => {
+        if (startInput.value) saveDisplaySettings({ sleepStart: startInput.value });
+      });
+      const endLabel = netEl("span", "settings-hint", "结束");
+      const endInput = document.createElement("input");
+      endInput.type = "time";
+      endInput.className = "settings-time";
+      endInput.value = d.sleepEnd || "07:00";
+      endInput.addEventListener("change", () => {
+        if (endInput.value) saveDisplaySettings({ sleepEnd: endInput.value });
+      });
+      sleepTimes.appendChild(startLabel);
+      sleepTimes.appendChild(startInput);
+      sleepTimes.appendChild(endLabel);
+      sleepTimes.appendChild(endInput);
+      card.appendChild(sleepTimes);
+    }
+
+    // 5. Always-on display (simulated)
+    const aodControl = netEl("div", "settings-inline");
+    if (d.aod) {
+      const nowBtn = netEl("button", "ghost-btn", "立即进入");
+      nowBtn.type = "button";
+      nowBtn.addEventListener("click", () => enterAod());
+      aodControl.appendChild(nowBtn);
+    }
+    const aodToggle = settingsToggle(d.aod, false, (checked) => {
+      saveDisplaySettings({ aod: checked }, checked ? "已开启息屏显示" : "已关闭息屏显示");
+    });
+    aodControl.appendChild(aodToggle);
+    card.appendChild(settingsRow("息屏显示",
+      "静置达到息屏时间后，以最低亮度显示黑底时钟；轻触唤醒。本机非硬件级 AOD，屏幕仍保持点亮", aodControl));
+
+    box.appendChild(card);
+    box.appendChild(netEl("div", "settings-note",
+      "说明：修改系统亮度、自动亮度和息屏时间需要“修改系统设置”权限；睡眠模式与息屏显示由框架自身控制。"));
+  }
+
+  async function loadDisplaySettings(forceRender) {
+    try {
+      const res = await apiGet("/api/display/settings");
+      if (!res || res.ok === false) return;
+      displaySettings = res.result;
+      if (!$("settings-view").classList.contains("hidden")) renderSettings();
+    } catch (err) {
+      if (forceRender && !$("settings-view").classList.contains("hidden")) {
+        const box = $("settings-content");
+        if (box) {
+          box.innerHTML = "";
+          box.appendChild(netEl("div", "plugin-empty", "读取屏幕设置失败：" + err.message));
+        }
+      }
+    }
+  }
+
+  async function saveDisplaySettings(patch, okText) {
+    try {
+      const r = await apiPost("/api/display/settings", patch);
+      if (!r || r.ok === false) {
+        toast("设置失败：" + errorMessage(r));
+        await loadDisplaySettings(true);
+        return null;
+      }
+      displaySettings = r.result;
+      if (!$("settings-view").classList.contains("hidden")) renderSettings();
+      if (okText) toast(okText);
+      return r.result;
+    } catch (err) {
+      toast("设置失败：" + err.message);
+      return null;
+    }
+  }
+
+  async function enterAod() {
+    if (aodActive || aodEntering) return;
+    if (!displaySettings || !displaySettings.aod) {
+      toast("请先开启息屏显示");
+      return;
+    }
+    aodEntering = true;
+    try {
+      const r = await apiPost("/api/display/settings", { aodActive: true });
+      if (!r || r.ok === false) {
+        toast("进入息屏显示失败：" + errorMessage(r));
+        return;
+      }
+      displaySettings = r.result;
+      aodActive = true;
+      $("aod-view").classList.remove("hidden");
+      tickClock();
+      syncWidgetVisibility();
+    } catch (err) {
+      toast("进入息屏显示失败：" + err.message);
+    } finally {
+      aodEntering = false;
+    }
+  }
+
+  async function exitAod() {
+    if (!aodActive) return;
+    aodActive = false;
+    $("aod-view").classList.add("hidden");
+    syncWidgetVisibility();
+    try {
+      const r = await apiPost("/api/display/settings", { aodActive: false });
+      if (r && r.ok !== false) displaySettings = r.result;
+      if (!$("settings-view").classList.contains("hidden")) renderSettings();
+    } catch (err) {
+      // ignore
+    }
+  }
+
+  async function pollDisplayIdle() {
+    const now = Date.now();
+    if (now - lastIdlePoll < 900) return;
+    lastIdlePoll = now;
+    try {
+      if (!displaySettings) {
+        await loadDisplaySettings(false);
+        return;
+      }
+      const r = await apiGet("/api/display/idle");
+      if (!r || r.ok === false) return;
+      const d = r.result;
+      displaySettings.sleepActive = d.sleepActive;
+      displaySettings.aod = d.aod;
+      displaySettings.aodActive = d.aodActive;
+      displaySettings.idleMs = d.idleMs;
+      if (aodActive && !d.aodActive) {
+        aodActive = false;
+        $("aod-view").classList.add("hidden");
+        syncWidgetVisibility();
+      }
+      if (d.aod && !d.aodActive && !aodActive && !aodEntering
+        && !d.keepAwake && d.timeoutMs > 0 && d.idleMs >= d.timeoutMs) {
+        enterAod();
+      }
+      if (!$("settings-view").classList.contains("hidden")) {
+        const key = [d.sleepActive, d.aodActive].join("|");
+        if (key !== settingsRenderedKey) {
+          settingsRenderedKey = key;
+          renderSettings();
+        }
+      }
+    } catch (err) {
+      // polling error is non-fatal
+    }
+  }
+
   async function openDiagnostics() {
     $("diag-view").classList.remove("hidden");
     $("diag-content").textContent = "正在读取诊断信息…";
@@ -1314,7 +1620,22 @@
     loadModules();
     loadPlugins(false);
     loadNetwork(false);
+    loadDisplaySettings(false);
     toast("已刷新模块列表");
+  });
+  $("settings-btn").addEventListener("click", () => {
+    $("settings-view").classList.remove("hidden");
+    renderSettings();
+    loadDisplaySettings(true);
+    syncWidgetVisibility();
+  });
+  $("settings-close").addEventListener("click", () => {
+    $("settings-view").classList.add("hidden");
+    syncWidgetVisibility();
+  });
+  $("aod-view").addEventListener("pointerdown", (e) => {
+    e.preventDefault();
+    exitAod();
   });
   $("network-btn").addEventListener("click", () => {
     $("network-view").classList.remove("hidden");
@@ -1399,7 +1720,10 @@
   });
 
   document.addEventListener("visibilitychange", () => {
-    if (!document.hidden) loadModules();
+    if (!document.hidden) {
+      loadModules();
+      loadDisplaySettings(true);
+    }
   });
 
   tickClock();
@@ -1408,6 +1732,8 @@
   loadModules();
   loadPlugins(false);
   loadNetwork(false);
+  loadDisplaySettings(false);
   setInterval(loadModules, 15000);
   setInterval(() => { if (!document.hidden) loadNetwork(false); }, 2000);
+  setInterval(pollDisplayIdle, 1000);
 })();
