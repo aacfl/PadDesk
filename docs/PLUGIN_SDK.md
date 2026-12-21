@@ -232,6 +232,14 @@ Python 3 标准库实现，不依赖第三方包；在项目根目录或任意�
 
 # 查看 .pdpkg 内容与校验和
 <repo>/tools/paddesk-tool inspect <repo>/tools/out/local.myweb-1.0.0.pdpkg
+
+# 无线部署（0.9.0）：先配对一次，之后可直接 deploy 目录或 .pdpkg
+<repo>/tools/paddesk-tool discover
+<repo>/tools/paddesk-tool pair <HOST> <PORT> --pin <6位PIN>
+<repo>/tools/paddesk-tool deploy ~/pad-work/local.myweb
+<repo>/tools/paddesk-tool modules --json
+<repo>/tools/paddesk-tool logs --lines 80
+<repo>/tools/paddesk-tool remove local.myweb
 ```
 
 退出码：`0` 成功；`1` 参数/IO 错误；`2` 校验失败。错误输出包含标准错误码（如 `PAD-MOD-001`、`PAD-MOD-002`、`PAD-MOD-004`、`PAD-PRM-004`）。
@@ -273,6 +281,19 @@ $ADB shell rm /data/local/tmp/plugin.apk
 ```
 
 > 注意：P2 插件运行时（框架发现/绑定/能力注册）尚未实现前，插件 APK 可以独立构建与安装，但框架不会启用其能力；这是预期的阶段状态。
+
+### 4.3 无线部署模块（0.9.0）
+
+网页模块（`type=web`）可通过 PadDesk 局域网协议直接从电脑端安装到平板，不依赖 USB/ADB/root：
+
+1. **平板端准备**：打开 PadDesk「局域网」页，开启局域网并打开配对窗口（120 秒）。
+2. **首次配对**：电脑执行 `paddesk-tool pair <HOST> <PORT> --pin <屏幕PIN>`；对端会请求 `module.deploy` 与 `module.inspect` 能力，在平板配对弹窗核对设备名/指纹后点“允许”。
+3. **开发与部署**：修改模块目录后执行 `paddesk-tool deploy <模块目录>`（自动 `validate`、打包临时 `.pdpkg`、上传、校验、原子安装并替换旧版本）；也可以 `deploy <文件.pdpkg>`。
+4. **检查**：`paddesk-tool modules --json` 查看框架版本、模块列表与 `compatible/runtimeSupported/installed/reason`；`paddesk-tool logs --lines 80` 查看框架日志；平板 Shell 首页每 15 秒刷新模块列表（或手动点刷新）。
+5. **移除**：`paddesk-tool remove <模块ID>`。
+6. **限制**：无线部署目前只支持 `type=web`；`app`/`plugin`/`bridge` 需要 Android 安装器，返回 `PAD-MOD-009`。`deploy` 依赖 Python `cryptography`（用于 TLS 与配对），`validate/pack/inspect` 仍只依赖标准库。
+
+协议与错误码细节见 `docs/LAN_PROTOCOL.md` §6.1。
 
 ---
 

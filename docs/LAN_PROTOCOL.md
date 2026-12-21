@@ -1,8 +1,8 @@
 # PadDesk 局域网协议与配对规范（LAN Protocol v1）
 
-- 文档版本：1.0
+- 文档版本：1.1
 - 关联文档：`docs/FRAMEWORK_SPEC.md`、`docs/DEVICE_SERVICES.md`、`spec/permissions.json`、`spec/error-codes.json`
-- 状态：正式规范基线，对应实施路线 P3（NetworkService / PeerManager / Bridge 模块）
+- 状态：正式规范基线，对应实施路线 P3（NetworkService / PeerManager / Bridge 模块）；1.1 新增 0.9.0 无线模块部署约定
 - 适用设备：希沃 XP22A（Android 7.1.2，非 root，仅局域网）及后续 PC/手机/平板对端
 
 ---
@@ -317,6 +317,52 @@ TLS 证书由设备长期 ECDSA P-256 身份密钥自签；指纹为公钥 DER �
 - 错误统一使用 `{ code, message, retryable, details? }`，映射到 `spec/error-codes.json` 的 `PAD-NET-*` / `PAD-CAP-*` / `PAD-PRM-*`。
 - 事件订阅必须声明主题并校验权限；高频事件（传感器/输入/显示帧）必须走流通道或限流合并。
 
+### 6.1 模块无线部署（0.9.0）
+
+用于电脑端（含 AI Agent）无线安装、更新、移除和检查网页模块。对端在配对请求的 `capabilities` 中声明所需能力，平板用户在配对弹窗中确认后生效：
+
+| 能力 ID | 允许的 RPC | 说明 |
+|---|---|---|
+| `module.inspect` | `module.list`、`module.logs` | 只读：模块列表/兼容状态与框架最近日志 |
+| `module.deploy` | `module.deploy.begin`、`module.deploy.commit`、`module.deploy.abort`、`module.remove`、流 `module.package` | 写入：部署、更新、移除模块 |
+
+**流程**：
+
+1. `module.deploy.begin`：`payload = { id?, version?, filename?, size, sha256 }`，其中 `size` 为正整数且不超过 16MB，`sha256` 为 64 位小写十六进制（整个 `.pdpkg` 的 SHA-256）。主机创建临时上传并返回 `{ uploadId, maxBytes, expiresInMs }`；上传默认 10 分钟过期。
+2. 对端以 `stream.open { kind:"module.package", params:{ uploadId } }` 打开流，按 §7 的 24 字节帧格式发送 `.pdpkg` 原始字节；发送完成后关闭流连接。主机边收边写临时文件，流结束时校验大小与 SHA-256，并等待 `module.deploy.commit` 触发安装。
+3. `module.deploy.commit { uploadId }`：主机校验包结构、`checksums.sha256`、`manifest.json`、权限、框架版本与入口文件，解压到 `/sdcard/PadDesk/staging/` 后原子替换 `/sdcard/PadDesk/modules/<id>/`（保留旧版本备份，失败恢复），返回 `{ id, name, version, type, dir, action, files, bytes, sha256, frameworkVersion }`。
+4. `module.deploy.abort { uploadId }`：放弃上传并清理临时文件。
+5. `module.remove { id }`：移除已安装模块目录并返回 `{ id, removed:true }`。
+6. `module.list`：返回 `{ frameworkVersion, apiLevel, manifestSchemaVersion, modules:[...] }`，其中 `modules` 与 Shell 首页模块列表结构一致。
+7. `module.logs { limit? }`：返回 `{ lines:[...] }`（默认 100 行，范围 1–200），用于无线检查框架日志。
+
+**包与安全约束**：
+
+- 0.9.0 仅支持 `type=web` 的 `.pdpkg`；`app`/`plugin`/`bridge` 等需要 Android 安装的模块返回 `PAD-MOD-009`，仍走系统安装器。
+- `.pdpkg` 根目录必须包含 `manifest.json` 与 `checksums.sha256`；`checksums.sha256` 必须覆盖除自身与可选 `signature.p7s` 外的全部文件；禁止绝对路径、`..`、反斜杠、重复条目、符号链接逃逸、未列出的文件与超过 64MB 的解压总量。
+- 清单校验与 `tools/paddesk-tool validate` 保持一致：`schemaVersion=1`、ID/版本/权限合法、`minFramework/maxFramework` 与当前框架兼容、`ui`/`ui.widget` 合法、入口文件存在。
+- 默认拒绝版本降级（`PAD-PKG-005`）；同版本覆盖与升级保留原目录名。
+- 所有部署/移除操作写入审计日志；失败返回标准错误码：`PAD-PRM-001`（未授予能力）、`PAD-CAP-001`（未知方法）、`PAD-PKG-001/002/004/005`、`PAD-MOD-001/002/003/004/009`、`PAD-PRM-004`。
+
+**电脑端工具**：
+
+```sh
+# 发现平板
+python3 tools/paddesk-tool discover
+# 首次配对（平板端打开局域网页并允许配对窗口；按屏幕提示输入/确认 PIN）
+python3 tools/paddesk-tool pair 192.168.1.126 39830 --pin 123456
+# 无线部署模块目录（自动校验 + 打包）或 .pdpkg
+python3 tools/paddesk-tool deploy ~/pad-work/mi-home
+python3 tools/paddesk-tool deploy tools/out/mi-home-0.1.3.pdpkg
+# 检查模块状态与框架日志
+python3 tools/paddesk-tool modules --json
+python3 tools/paddesk-tool logs --lines 80
+# 移除模块
+python3 tools/paddesk-tool remove mi-home
+```
+
+> 首次配对后 token 保存在本机 `~/.paddesk_lan_peer.json`；后续命令可省略 `--host/--port`（只有一个已配对设备时自动使用保存的地址）。需要 Python `cryptography`（与 `lan-test-peer.py` 相同）。
+
 ---
 
 ## 7. 流通道（Stream）
@@ -395,7 +441,7 @@ TLS 证书由设备长期 ECDSA P-256 身份密钥自签；指纹为公钥 DER �
 >
 > **模块能力（经 Bridge `capability.invoke`）**：`network.status` / `network.peers`（`core.net.lan`）、`network.discover`（`core.net.discovery`）、`network.pair.start` / `network.pair.prove`（`core.net.pair`）、`network.rpc`（`core.bridge.session` + `core.net.lan`）、`network.stream.open/send/read/close` / `network.streams`（`core.bridge.stream`）。
 >
-> **当前本机暴露给已配对 Peer 的远端 RPC**：`device.info`（设备基本信息与能力摘要）、`net.echo`（回显，用于连通性验证）；其余方法返回 `PAD-CAP-001`。`display.brightness.get` 预留权限检查（需 Peer 具备 `display.brightness` 授权），业务能力将在对应 bridge 模块中注册后开放。
+> **当前本机暴露给已配对 Peer 的远端 RPC**：`device.info`（设备基本信息与能力摘要）、`net.echo`（回显，用于连通性验证）；0.9.0 新增 `module.list`、`module.logs`（需 Peer 授予 `module.inspect`）与 `module.deploy.begin/commit/abort`、`module.remove`（需 Peer 授予 `module.deploy`）；其余方法返回 `PAD-CAP-001`。`display.brightness.get` 预留权限检查（需 Peer 具备 `display.brightness` 授权），业务能力将在对应 bridge 模块中注册后开放。
 >
 > **信任存储**：`files/framework/trust/peers.json`（不含 token 明文）、`secrets.json`（仅框架进程可读）、`identity.json`（设备 UUID、ECDSA P-256 私钥与自签证书）；`network.json` 保存开关、设备名与兼容模式。审计动作：`net.enable/disable/compat.*`、`net.pair.*`、`net.peer.paired/revoked`、`net.session.open/close/auth_fail`、`net.rpc`、`net.stream.open`。
 >

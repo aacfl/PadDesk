@@ -2,7 +2,7 @@
 
 > 把一台 Android 7.1 旧平板变成**可独立安装模块的桌面摆件与设备能力宿主**：框架只负责显示、切换、发现与能力仲裁，所有业务功能都是可插拔的独立模块。
 
-- 当前版本：`0.6.0`（API Level 1，模块清单 Schema v1，规范基线 v1.2）
+- 当前版本：`0.9.0`（API Level 1，模块清单 Schema v1，规范基线 v1.3）
 - 目标设备：希沃 XP22A（Android 7.1.2 / API 25 / 2GB RAM / 非 root / arm64-v8a）
 - 渲染内核：内嵌 Mozilla GeckoView 131（不依赖系统 WebView）
 - 展示页：[`docs/index.html`](docs/index.html)（可本地打开，也可开启 GitHub Pages 分享）
@@ -31,15 +31,16 @@ PadDesk 的做法是**契约先行、核心稳定、能力外置**：
 | 维度 | 成果 |
 |---|---|
 | 规范体系 | 4 份正式规范（框架总规范 / 局域网协议 / 设备服务 / 插件 SDK，约 1800 行）+ 3 个机器可校验契约（清单 Schema、权限目录、错误码表） |
-| 框架实现 | 22 个 Java 核心类（约 8000 行）+ 内置 Web Shell（约 1900 行） |
+| 框架实现 | 23 个 Java 核心类（约 8700 行）+ 内置 Web Shell（约 1900 行） |
 | 权限与错误码 | 53 项标准权限、12 个错误码域共 63 个标准错误码 |
 | 模块体系 | 支持 `web` / `app` / `plugin` / `bridge` / `theme` 五种模块类型；`web`、`app` 可用，`plugin` 可发现授权与 AIDL 调用；`web` 模块支持全屏与主页小部件两种展示模式 |
 | 局域网运行时 | LAN Protocol v1：发现、TLS 1.2 指纹固定、PIN 配对、双向认证会话、RPC 幂等限流、流通道背压、重连退避；含局域网 Web 代理能力 `network.webproxy.open` |
 | 设备能力 | 传感器、亮度/自动亮度、MediaProjection 录屏帧流、麦克风 PCM、摄像头预览/拍照、音频播放/录音、编码器查询 |
-| 工具链 | 本机 `paddesk-tool`（env/new/validate/pack/inspect）、模块与插件模板、AIDL 契约、协议测试对端 `lan-test-peer.py` |
+| 工具链 | 本机 `paddesk-tool`（env/new/validate/pack/inspect/discover/pair/deploy/modules/logs/remove）、模块与插件模板、AIDL 契约、协议测试对端 `lan-test-peer.py` |
 | 示例模块 | `clock`（桌面时钟，web）、`chat`（Chatbox 应用，app）、`macrodeck`（Macro Deck 3 宏键盘面板，web） |
-| 主页小部件 | 0.6.0 新增：`ui.defaultMode="widget"`，主页最多嵌入 4 个小部件，支持展开全屏、可见性通知、按需自动重载与差异更新 |
-| 真机验证 | 在 XP22A 上完成配对/重配/撤销、会话认证、RPC、流 pause/resume、平板主动配对 mock-host 验证（`lan-test-peer.py` 11/11 通过）；0.6.0 完成多小部件隔离、展开/返回、可见性、自动重载与超限回退卡片验证 |
+| 主页小部件 | 0.6.0 新增：`ui.defaultMode="widget"`，主页最多嵌入 4 个小部件，支持展开全屏、可见性通知、按需自动重载与差异更新；0.8.2 改为横向滑动紧凑卡片 |
+| 无线模块部署 | 0.9.0 新增：电脑端经 P3 局域网加密通道配对后，直接上传并原子安装/更新/移除 web 模块（`module.deploy` / `module.inspect` 能力、`module.*` RPC 与 `module.package` 流），不依赖 ADB 与安卓系统；框架 APK 自身 OTA 仍需系统安装确认 |
+| 真机验证 | 在 XP22A 上完成配对/重配/撤销、会话认证、RPC、流 pause/resume、平板主动配对 mock-host 验证（`lan-test-peer.py` 11/11 通过）；0.6.0 完成多小部件隔离、展开/返回、可见性、自动重载与超限回退卡片验证；0.9.0 完成无线配对请求 `module.deploy/module.inspect`、`paddesk-tool modules/logs/deploy/remove` 对米家模块与临时测试模块的真机验证 |
 
 ---
 
@@ -79,12 +80,12 @@ PadDesk 的做法是**契约先行、核心稳定、能力外置**：
 
 ---
 
-## 四、规范体系（正式基线 v1.2）
+## 四、规范体系（正式基线 v1.3）
 
 | 文档 | 内容 |
 |---|---|
 | [`docs/FRAMEWORK_SPEC.md`](docs/FRAMEWORK_SPEC.md) | 框架总规范：设计原则、分层架构、命名、模块体系、权限与能力模型、核心服务契约、JS Bridge、主页小部件模式、插件 ABI、LAN 协议、显示/输入/媒体/亮度/传感器服务、存储、安全、恢复、版本兼容、工程验收、扩展规则、实施路线 |
-| [`docs/LAN_PROTOCOL.md`](docs/LAN_PROTOCOL.md) | 局域网协议 v1：发现、设备身份与密钥、PIN 配对状态机、信任存储、会话握手与认证、消息信封与 RPC、流通道、权限映射、错误码与验收 |
+| [`docs/LAN_PROTOCOL.md`](docs/LAN_PROTOCOL.md) | 局域网协议 v1.1：发现、设备身份与密钥、PIN 配对状态机、信任存储、会话握手与认证、消息信封与 RPC、流通道、权限映射、错误码与验收 |
 | [`docs/DEVICE_SERVICES.md`](docs/DEVICE_SERVICES.md) | 摄像头、麦克风、屏幕亮度/自动亮度、传感器（加速度/陀螺仪/环境光等）标准调用规范 |
 | [`docs/PLUGIN_SDK.md`](docs/PLUGIN_SDK.md) | 插件 ABI、AIDL 契约、`.pdpkg` 包格式、本机开发/打包/签名流程 |
 | [`spec/manifest.schema.json`](spec/manifest.schema.json) | 模块清单 `manifest.json` v1 的机器可校验 Schema |
@@ -160,7 +161,17 @@ PadDesk.visibility.isVisible();                         // 当前是否可见
 - **多 iframe 路由**：RPC 与 `home()` 按 `event.source` 映射到 `{moduleId, origin, mode}` 并校验 `event.origin`，不信任模块自报身份
 - **错误码**：`/api/open?id=<id>&mode=widget` 对未声明小部件的模块返回 `PAD-MOD-010`，非法 `mode` 返回 `PAD-MOD-002`
 
-### 5.7 模块生态与示例
+### 5.7 无线模块部署（0.9.0）
+
+- **目标**：电脑（Windows/Linux/macOS）与平板在同一局域网时，无需 ADB、无需安卓系统能力即可无线安装/更新/移除网页模块
+- **能力与授权**：新增 `module.deploy`（写入）与 `module.inspect`（只读列表/日志），配对请求时由平板弹窗确认并授予
+- **流程**：`module.deploy.begin` 预登记大小与 SHA-256 → `stream.open(module.package)` 分帧上传 → `module.deploy.commit` 校验并原子替换 → `module.deploy.abort` / `module.remove`
+- **包校验**：ZIP 路径安全、最多 512 文件、解压总量 ≤64MB、必须包含 `manifest.json` 与 `checksums.sha256` 且校验覆盖全部文件；清单规则与 `paddesk-tool validate` 一致；当前仅支持 `web` 模块，拒绝降级（`PAD-PKG-005`）
+- **原子安装**：解压到 `PadDesk/staging/work-<uploadId>`，旧目录移到 `backup-<uploadId>` 后重命名替换，失败回滚；部署与移除写入审计日志
+- **工具链**：`paddesk-tool discover / pair / deploy / modules / logs / remove`，状态文件默认 `~/.paddesk_lan_peer.json`，依赖 Python `cryptography`
+- **框架 OTA**：非 root 设备无法静默安装 APK，框架自身升级仍由用户确认系统安装；无线 OTA 作为后续独立流程
+
+### 5.8 模块生态与示例
 
 | 模块 | 类型 | 说明 |
 |---|---|---|
@@ -267,7 +278,18 @@ $TOOL new local.myplugin --type plugin --name "我的插件" --package local.myp
 cd ~/pad-work/local.myplugin && sh build.sh
 ```
 
-### 8.3 局域网协议自测
+### 8.3 无线配对与部署
+
+```bash
+$TOOL discover
+$TOOL pair 192.168.1.126 33153
+$TOOL modules
+$TOOL deploy ~/pad-work/local.myweb
+$TOOL logs --lines 50
+$TOOL remove local.myweb
+```
+
+### 8.4 局域网协议自测
 
 ```bash
 python3 tools/lan-test-peer.py --help
@@ -277,14 +299,14 @@ python3 tools/lan-test-peer.py --help
 
 ## 九、分阶段实施路线与当前状态
 
-| 阶段 | 内容 | 状态（0.6.0） |
+| 阶段 | 内容 | 状态（0.9.0） |
 |---|---|---|
-| P0 规范 | 总规范 + 清单 Schema + 权限/错误码表 + LAN/设备/插件详细规范 + 小部件模式规范 | 已完成（v1.2） |
+| P0 规范 | 总规范 + 清单 Schema + 权限/错误码表 + LAN/设备/插件详细规范 + 小部件模式与无线部署规范 | 已完成（v1.3） |
 | P1 核心加固 | 清单校验/版本兼容、模块来源隔离、Bridge 令牌、权限管理、存储、日志/诊断、崩溃恢复、主页小部件模式 | 已完成 |
 | P2 插件体系 | 插件 APK 发现/绑定、AIDL 接口、能力注册、前台服务、权限审计 | 基础完成；独立前台服务与插件崩溃重绑待补 |
-| P3 网络与设备 | NetworkService、PeerManager、LAN 协议、发现/配对/TLS、流通道、重连 | 已完成基础运行时；副屏/控制栏等业务插件待基于该标准开发 |
+| P3 网络与设备 | NetworkService、PeerManager、LAN 协议、发现/配对/TLS、流通道、重连、无线模块部署 | 已完成基础运行时与无线模块部署；副屏/控制栏等业务插件待基于该标准开发 |
 | P4 显示/输入/媒体 | Display/Input/Media/SensorService、亮度、录屏、无障碍输入、副屏示例 | 部分完成；无障碍输入注入与硬件能力插件化待实现 |
-| P5 工具链 | `.pdpkg` 打包/校验 CLI、模板、SDK、自动化测试、发布签名、离线依赖仓库 | 部分完成；自动化测试与离线仓库待完善 |
+| P5 工具链 | `.pdpkg` 打包/校验 CLI、模板、SDK、无线配对/部署/检查 CLI、自动化测试、发布签名、离线依赖仓库 | 部分完成；自动化测试与离线仓库待完善 |
 
 ---
 

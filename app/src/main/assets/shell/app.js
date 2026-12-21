@@ -953,7 +953,15 @@
 
   function netCapNames(arr) {
     if (!Array.isArray(arr)) return "无";
-    return arr.map((c) => (typeof c === "string" ? c : (c && c.id) || "")).filter(Boolean).join("、") || "无";
+    const labels = {
+      "module.deploy": "无线模块部署",
+      "module.inspect": "模块检查（列表/日志）"
+    };
+    return arr.map((c) => {
+      const id = typeof c === "string" ? c : (c && c.id) || "";
+      if (!id) return "";
+      return labels[id] ? labels[id] + "（" + id + "）" : id;
+    }).filter(Boolean).join("、") || "无";
   }
 
   function networkFingerprint(data) {

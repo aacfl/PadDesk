@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """PadDesk host-side module/plugin toolchain (Python 3 stdlib only).
 
-Commands: env, new, validate, pack, inspect
+Commands: env, new, validate, pack, inspect, discover, pair, deploy, modules, logs, remove
 All building/packaging runs on the host, never on the tablet.
+Wireless commands (discover/pair/deploy/modules/logs/remove) use the PadDesk LAN Protocol v1
+and require Python `cryptography` (same as tools/lan-test-peer.py).
 """
 import argparse
 import hashlib
@@ -11,6 +13,7 @@ import os
 import re
 import shutil
 import sys
+import tempfile
 import zipfile
 from pathlib import Path
 
@@ -19,6 +22,9 @@ ROOT = TOOLS.parent
 SPEC = ROOT / "spec"
 TEMPLATES = TOOLS / "templates"
 OUT_DIR = TOOLS / "out"
+DEFAULT_LAN_STATE = os.path.expanduser("~/.paddesk_lan_peer.json")
+DEPLOY_CAPS = ("module.deploy", "module.inspect")
+MAX_PACKAGE_BYTES = 16 * 1024 * 1024
 
 ID_RE = re.compile(r"^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*$")
 PKG_RE = re.compile(r"^[a-zA-Z][a-zA-Z0-9_]*(?:\.[a-zA-Z][a-zA-Z0-9_]*)+$")
@@ -348,6 +354,304 @@ def cmd_new(args):
     return 0
 
 
+# ---------------- wireless module deployment (LAN Protocol v1) ----------------
+
+def load_lan_peer():
+    """Load tools/lan-test-peer.py as a library so pairing/state/TLS stay identical."""
+    import importlib.util
+    path = TOOLS / "lan-test-peer.py"
+    if not path.is_file():
+        fail(f"missing {path}")
+    try:
+        spec = importlib.util.spec_from_file_location("paddesk_lan_peer", path)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        return mod
+    except SystemExit:
+        raise
+    except Exception as e:
+        fail(f"wireless commands require Python cryptography: {e}")
+
+
+def ensure_deploy_caps(identity):
+    caps = identity.get("caps")
+    if not isinstance(caps, list):
+        caps = []
+    present = set()
+    for item in caps:
+        if isinstance(item, dict) and item.get("id"):
+            present.add(item["id"])
+        elif isinstance(item, str):
+            present.add(item)
+    for cap in DEPLOY_CAPS:
+        if cap not in present:
+            caps.append({"id": cap, "version": "1.0.0"})
+    identity["caps"] = caps
+
+
+def connect_peer(args, lan):
+    state = lan.load_state(args.state)
+    identity = state.get("identity")
+    if not identity:
+        fail("尚未配对：请先执行 paddesk-tool pair <HOST> <PORT> --pin <PIN>")
+    host = getattr(args, "host", None)
+    port = getattr(args, "port", None)
+    if not host or not port:
+        peers = state.get("peers", {})
+        if len(peers) == 1:
+            _pid, saved = next(iter(peers.items()))
+            host = saved.get("host")
+            port = int(saved.get("port", 0))
+        else:
+            fail("请指定 --host 与 --port（或先完成一次配对）")
+    host_id, peer = lan.find_peer(state, host, port)
+    if peer is None:
+        fail("没有保存的对端 token：请先执行 paddesk-tool pair <HOST> <PORT> --pin <PIN>")
+    peer["hostDeviceId"] = host_id
+    plain = bool(getattr(args, "plain", False))
+    conn, info = lan.handshake(identity, host, port, plain, peer)
+    if conn is None:
+        err = info or {}
+        fail(f"会话握手失败：{err.get('code', 'PAD-NET-002')} {err.get('message', '')}")
+    return state, identity, host, port, plain, conn, info
+
+
+def rpc_or_fail(conn, method, payload=None, timeout=15.0):
+    resp = conn.rpc(method, payload or {}, timeout=timeout)
+    if resp is None:
+        fail(f"RPC 超时：{method}")
+    if resp.get("type") == "rpc.error" or not resp.get("ok", False):
+        err = resp.get("error") or {}
+        fail(f"{err.get('code', 'PAD-RUN-004')}: {err.get('message', 'RPC failed')}")
+    return resp.get("result") or {}
+
+
+def build_package(source):
+    """Return (manifest, package_path, cleanup_path_or_None)."""
+    src = Path(source).resolve()
+    if src.is_dir():
+        manifest = load_manifest(src)
+        errs = validate_manifest(src, manifest)
+        if errs:
+            for code, msg in errs:
+                print(f"{code}: {msg}", file=sys.stderr)
+            sys.exit(2)
+        if manifest.get("type") != "web":
+            fail(f"PAD-MOD-009: 无线部署目前仅支持 web 模块（当前 type={manifest.get('type')}）", 2)
+        files = collect_files(src)
+        checksum_lines = [f"{sha256_file(p)}  {rel}\n" for rel, p in files]
+        fd, tmp_name = tempfile.mkstemp(prefix="paddesk-deploy-", suffix=".pdpkg")
+        os.close(fd)
+        tmp = Path(tmp_name)
+        with zipfile.ZipFile(tmp, "w", compression=zipfile.ZIP_DEFLATED) as z:
+            for rel, p in files:
+                z.write(p, rel)
+            z.writestr("checksums.sha256", "".join(checksum_lines).encode("utf-8"))
+        return manifest, tmp, tmp
+    if src.is_file():
+        try:
+            zf = zipfile.ZipFile(src)
+        except Exception as e:
+            fail(f"PAD-PKG-001: 不是有效的 .pdpkg: {e}", 2)
+        with zf as z:
+            names = z.namelist()
+            if "manifest.json" not in names:
+                fail("PAD-PKG-001: manifest.json missing in package", 2)
+            if "checksums.sha256" not in names:
+                fail("PAD-PKG-001: checksums.sha256 missing in package", 2)
+            try:
+                manifest = json.loads(z.read("manifest.json").decode("utf-8"))
+            except Exception as e:
+                fail(f"PAD-MOD-001: manifest.json is not valid JSON: {e}", 2)
+            if not isinstance(manifest, dict):
+                fail("PAD-MOD-001: manifest.json must be a JSON object", 2)
+            for key in ("schemaVersion", "id", "name", "version", "type"):
+                if key not in manifest:
+                    fail(f"PAD-MOD-002: manifest missing {key}", 2)
+            if not isinstance(manifest.get("id"), str) or not ID_RE.match(manifest.get("id", "")):
+                fail("PAD-MOD-002: manifest id is invalid", 2)
+            if not isinstance(manifest.get("version"), str) or not SEMVER_RE.match(manifest.get("version", "")):
+                fail("PAD-MOD-002: manifest version is invalid", 2)
+            if manifest.get("type") != "web":
+                fail(f"PAD-MOD-009: 无线部署目前仅支持 web 模块（当前 type={manifest.get('type')}）", 2)
+            expected = {}
+            for line in z.read("checksums.sha256").decode("utf-8").splitlines():
+                if not line.strip():
+                    continue
+                if "  " not in line:
+                    fail("PAD-PKG-001: invalid checksums.sha256 line", 2)
+                digest, rel = line.split("  ", 1)
+                digest = digest.strip().lower()
+                rel = rel.strip()
+                if len(digest) != 64 or not rel:
+                    fail("PAD-PKG-001: invalid checksums.sha256 entry", 2)
+                expected[rel] = digest
+            for rel, digest in expected.items():
+                if rel not in names:
+                    fail(f"PAD-PKG-002: missing {rel}", 2)
+                if hashlib.sha256(z.read(rel)).hexdigest() != digest:
+                    fail(f"PAD-PKG-002: checksum mismatch {rel}", 2)
+            for rel in names:
+                if rel.endswith("/") or rel in ("checksums.sha256", "signature.p7s"):
+                    continue
+                if rel not in expected:
+                    fail(f"PAD-PKG-002: file not covered by checksums: {rel}", 2)
+            entry = manifest.get("entry")
+            if not isinstance(entry, str) or entry not in names:
+                fail(f"PAD-MOD-004: entry file not found: {entry}", 2)
+        return manifest, src, None
+    fail(f"not a directory or .pdpkg: {src}", 2)
+
+
+def cmd_discover(args):
+    lan = load_lan_peer()
+    return lan.cmd_discover(argparse.Namespace(timeout=args.timeout, broadcast=args.broadcast))
+
+
+def cmd_pair(args):
+    lan = load_lan_peer()
+    state = lan.load_state(args.state)
+    identity = lan.ensure_identity(state, args.name or "PadDeskHost")
+    ensure_deploy_caps(identity)
+    lan.save_state(args.state, state)
+    print(f"本机对端身份: {identity['name']} ({identity['deviceId']}) 指纹: {lan.identity_fp(identity)}")
+    print(f"请求能力: {', '.join(DEPLOY_CAPS)}")
+    print("请在 PadDesk 屏幕确认配对弹窗并核对设备名与指纹。")
+    try:
+        lan.do_pair(identity, args.host, args.port, args.pin or "", bool(args.plain), state, args.state)
+        print("配对成功，已保存 token")
+        return 0
+    except Exception as e:
+        print(f"配对失败: {e}", file=sys.stderr)
+        return 1
+
+
+def cmd_deploy(args):
+    lan = load_lan_peer()
+    manifest, pkg_path, cleanup = build_package(args.source)
+    try:
+        size = pkg_path.stat().st_size
+        if size <= 0 or size > MAX_PACKAGE_BYTES:
+            fail(f"PAD-PKG-001: package size {size} out of range (max {MAX_PACKAGE_BYTES})", 2)
+        digest = sha256_file(pkg_path)
+        state, identity, host, port, plain, conn, info = connect_peer(args, lan)
+        upload_id = None
+        try:
+            begin = rpc_or_fail(conn, "module.deploy.begin", {
+                "id": manifest.get("id", ""),
+                "version": manifest.get("version", ""),
+                "filename": Path(args.source).name,
+                "size": size,
+                "sha256": digest,
+            })
+            upload_id = begin.get("uploadId", "")
+            if not upload_id:
+                fail("PAD-PKG-001: server did not return uploadId")
+            print(f"上传 {manifest.get('id')} {manifest.get('version')} ({size} 字节, sha256={digest[:12]}…)")
+            st = lan.stream_open(conn, identity, host, port, plain, "module.package", {"uploadId": upload_id})
+            try:
+                st["sock"].settimeout(60)
+            except Exception:
+                pass
+            chunk = min(int(st.get("maxFrameBytes", 65536)), 32768)
+            sent = 0
+            with open(pkg_path, "rb") as f:
+                while True:
+                    data = f.read(chunk)
+                    if not data:
+                        break
+                    lan.send_frame(st, data)
+                    sent += len(data)
+            try:
+                st["sock"].close()
+            except Exception:
+                pass
+            result = rpc_or_fail(conn, "module.deploy.commit", {"uploadId": upload_id}, timeout=30.0)
+            upload_id = None
+            print(f"部署成功: {result.get('action')} {result.get('id')} {result.get('version')} "
+                  f"({result.get('files')} 个文件, {result.get('bytes')} 字节, 上传 {sent} 字节)")
+            print(f"模块目录: {result.get('dir')} · 框架 {result.get('frameworkVersion')}")
+            return 0
+        finally:
+            if upload_id:
+                try:
+                    conn.rpc("module.deploy.abort", {"uploadId": upload_id}, timeout=5.0)
+                except Exception:
+                    pass
+            try:
+                conn.close()
+            except Exception:
+                pass
+    except SystemExit:
+        raise
+    except Exception as e:
+        print(f"部署失败: {e}", file=sys.stderr)
+        return 1
+    finally:
+        if cleanup is not None:
+            try:
+                cleanup.unlink()
+            except Exception:
+                pass
+
+
+def cmd_modules(args):
+    lan = load_lan_peer()
+    state, identity, host, port, plain, conn, info = connect_peer(args, lan)
+    try:
+        result = rpc_or_fail(conn, "module.list", {})
+        if args.json:
+            print(json.dumps(result, ensure_ascii=False, indent=2))
+        else:
+            mods = result.get("modules", [])
+            print(f"框架 {result.get('frameworkVersion')} · API {result.get('apiLevel')} · {len(mods)} 个模块")
+            for m in mods:
+                flags = []
+                if m.get("installed") is False:
+                    flags.append("未安装")
+                if m.get("compatible") is False:
+                    flags.append("不兼容:" + str(m.get("reason", "")))
+                if m.get("runtimeSupported") is False:
+                    flags.append("未启用")
+                suffix = (" " + " ".join(flags)) if flags else ""
+                print(f"- {m.get('id')} {m.get('version')} [{m.get('type')}] {m.get('name')}{suffix}")
+        return 0
+    finally:
+        try:
+            conn.close()
+        except Exception:
+            pass
+
+
+def cmd_logs(args):
+    lan = load_lan_peer()
+    state, identity, host, port, plain, conn, info = connect_peer(args, lan)
+    try:
+        result = rpc_or_fail(conn, "module.logs", {"limit": args.lines})
+        for line in result.get("lines", []):
+            print(line)
+        return 0
+    finally:
+        try:
+            conn.close()
+        except Exception:
+            pass
+
+
+def cmd_remove(args):
+    lan = load_lan_peer()
+    state, identity, host, port, plain, conn, info = connect_peer(args, lan)
+    try:
+        result = rpc_or_fail(conn, "module.remove", {"id": args.id})
+        print(f"已移除模块: {result.get('id')}")
+        return 0
+    finally:
+        try:
+            conn.close()
+        except Exception:
+            pass
+
+
 def main():
     ap = argparse.ArgumentParser(prog="paddesk-tool", description="PadDesk host-side module/plugin toolchain")
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -375,6 +679,52 @@ def main():
     p = sub.add_parser("inspect", help="inspect .pdpkg and verify checksums")
     p.add_argument("file")
     p.set_defaults(func=cmd_inspect)
+
+    p = sub.add_parser("discover", help="UDP 45892 发现局域网内的 PadDesk")
+    p.add_argument("--timeout", type=float, default=4.0)
+    p.add_argument("--broadcast", default=None)
+    p.set_defaults(func=cmd_discover)
+
+    p = sub.add_parser("pair", help="与 PadDesk 无线配对（请求模块部署/检查能力）")
+    p.add_argument("host")
+    p.add_argument("port", type=int)
+    p.add_argument("--pin", default=None)
+    p.add_argument("--name", default=None)
+    p.add_argument("--state", default=DEFAULT_LAN_STATE)
+    p.add_argument("--plain", action="store_true")
+    p.set_defaults(func=cmd_pair)
+
+    p = sub.add_parser("deploy", help="无线部署 web 模块（目录或 .pdpkg）")
+    p.add_argument("source")
+    p.add_argument("--host")
+    p.add_argument("--port", type=int)
+    p.add_argument("--state", default=DEFAULT_LAN_STATE)
+    p.add_argument("--plain", action="store_true")
+    p.set_defaults(func=cmd_deploy)
+
+    p = sub.add_parser("modules", help="无线读取平板模块列表与兼容状态")
+    p.add_argument("--host")
+    p.add_argument("--port", type=int)
+    p.add_argument("--state", default=DEFAULT_LAN_STATE)
+    p.add_argument("--plain", action="store_true")
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(func=cmd_modules)
+
+    p = sub.add_parser("logs", help="无线读取框架最近日志")
+    p.add_argument("--lines", type=int, default=100)
+    p.add_argument("--host")
+    p.add_argument("--port", type=int)
+    p.add_argument("--state", default=DEFAULT_LAN_STATE)
+    p.add_argument("--plain", action="store_true")
+    p.set_defaults(func=cmd_logs)
+
+    p = sub.add_parser("remove", help="无线移除模块")
+    p.add_argument("id")
+    p.add_argument("--host")
+    p.add_argument("--port", type=int)
+    p.add_argument("--state", default=DEFAULT_LAN_STATE)
+    p.add_argument("--plain", action="store_true")
+    p.set_defaults(func=cmd_remove)
 
     args = ap.parse_args()
     sys.exit(args.func(args))

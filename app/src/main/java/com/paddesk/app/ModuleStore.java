@@ -25,7 +25,7 @@ import java.util.List;
 public final class ModuleStore {
     private static final String TAG = "PadDesk";
 
-    public static final String FRAMEWORK_VERSION = "0.8.2";
+    public static final String FRAMEWORK_VERSION = "0.9.0";
     public static final int API_LEVEL = 1;
     public static final int MANIFEST_SCHEMA_VERSION = 1;
 
@@ -194,7 +194,7 @@ public final class ModuleStore {
     }
 
     /** Simple SemVer comparison for major.minor.patch (pre-release/build metadata ignored). */
-    private static int compareSemver(String a, String b) {
+    public static int compareSemver(String a, String b) {
         try {
             String[] pa = a.split("[-+]")[0].split("\\.");
             String[] pb = b.split("[-+]")[0].split("\\.");

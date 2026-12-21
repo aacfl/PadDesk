@@ -1,7 +1,7 @@
 # PadDesk 框架标准规范（Framework Specification）
 
-- 文档版本：1.2
-- 目标框架版本：0.6.x（规范先行，运行时逐步对齐；P4 接口先标准化）
+- 文档版本：1.3
+- 目标框架版本：0.9.x（规范先行，运行时逐步对齐；P4 接口先标准化）
 - 适用设备：希沃 XP22A（Android 7.1.2 / API 25，2GB RAM，非 root），同时为后续 Android 版本保留迁移边界
 - 状态：正式基线规范。后续任何模块、插件、原生能力、局域网设备、副屏/输入/媒体/传感器功能都以此为准。
 - 配套详细规范：
@@ -210,6 +210,19 @@ discovered → validating → installed → disabled/enabled
 - 可见性：当 Shell 被全屏模块或管理页（局域网/插件/诊断）遮挡时，Shell 向小部件 iframe 发送 `{type:"paddesk-visibility", visible:false}`，返回首页时发送 `visible:true`；小部件通过 `PadDesk.visibility.on(handler)` 监听、`PadDesk.visibility.isVisible()` 查询，用于暂停高频轮询/动画。`refresh>0` 的自动重载仅在可见时执行。
 - 关闭全屏模块时，如果同一模块仍作为小部件存在，Shell 不调用 `/api/module/close`，避免清理小部件仍在使用的模块事件/会话资源。
 - 小部件与全屏模块共享同一模块私有配置（`PadDesk.config`）与权限授权记录。
+
+### 4.7 无线模块部署（0.9.0）
+
+面向“电脑端 AI Agent 制作/修改模块 → 无线安装到平板 → 检查日志与模块状态”的流程，框架在 P3 局域网协议之上提供标准的模块部署通道；**不依赖 ADB、USB 或 root**。
+
+- **传输**：复用 LAN Protocol v1 的发现、PIN 配对、TLS 1.2 指纹固定、会话认证、RPC 与流通道；配对时对端需请求 `module.deploy`（部署/移除）与 `module.inspect`（列表/日志）能力，并由平板用户确认。
+- **接口**：`module.list`、`module.logs`、`module.deploy.begin`、`module.deploy.commit`、`module.deploy.abort`、`module.remove`；包内容通过 `kind="module.package"` 流通道上传（协议细节见 `docs/LAN_PROTOCOL.md` §6.1）。
+- **支持范围**：0.9.0 支持 `type=web` 模块（含 `theme` 之外的网页模块与主页小部件）；`app`/`plugin`/`bridge` 涉及 Android 安装或原生代码，仍走系统安装流程并返回 `PAD-MOD-009`。
+- **校验与安全**：上传前校验声明大小与 SHA-256（上限 16MB），上传后校验 `.pdpkg` 的 ZIP 路径安全、`checksums.sha256` 全量覆盖、`manifest.json` Schema/权限/框架版本/入口文件；禁止路径穿越、重复条目、未列出的文件与超限解压。
+- **原子安装**：解压到 `/sdcard/PadDesk/staging/`，将旧版本移至备份后原子替换 `/sdcard/PadDesk/modules/<id>/`，失败自动恢复旧版本；默认拒绝版本降级（`PAD-PKG-005`）；安装/移除写入审计日志（`module.deploy.begin/install/fail`、`module.remove`）。
+- **检查**：`module.list` 返回框架版本与模块列表（含 `compatible/runtimeSupported/installed/reason`）；`module.logs` 返回框架最近日志；Shell 首页定时刷新（15 秒）或手动刷新即可看到新模块。
+- **工具链**：`tools/paddesk-tool` 新增 `discover / pair / deploy / modules / logs / remove` 子命令；`deploy` 接受模块目录（自动校验并打包 `.pdpkg`）或现成 `.pdpkg`，适合 AI Agent 调用。
+- **框架 APK 本身**：0.9.0 的无线部署只覆盖模块；框架 APK 的无线 OTA 需要 Android 系统安装确认（非 root 设备无法静默安装），后续可作为独立更新流程实现“无线下载 + 平板确认安装”。
 
 ---
 
@@ -609,14 +622,14 @@ await PadDesk.invoke("net.lan.discover", { timeoutMs: 3000 });
 
 ## 15. 分阶段实施路线（与当前实现对照）
 
-| 阶段 | 内容 | 当前状态（0.6.0：P0–P1 完成，P2 基础、P3 局域网运行时、P4 部分运行时与主页小部件模式完成，规范 v1.2） |
+| 阶段 | 内容 | 当前状态（0.9.0：P0–P1 完成，P2 基础、P3 局域网运行时与无线模块部署、P4 部分运行时完成，规范 v1.3） |
 |---|---|---|
-| P0 规范 | 本文档 + manifest Schema + 权限/错误码表 + LAN/设备/插件详细规范 | 已完成（规范 v1.2：新增 `LAN_PROTOCOL.md`、`DEVICE_SERVICES.md`、`PLUGIN_SDK.md` 与 0.6.0 小部件模式标准；权限/错误码目录同步扩展） |
+| P0 规范 | 本文档 + manifest Schema + 权限/错误码表 + LAN/设备/插件详细规范 | 已完成（规范 v1.3：新增 0.9.0 无线模块部署标准；权限/错误码目录同步扩展） |
 | P1 核心加固 | 清单校验/版本兼容、每模块独立来源与沙箱、Bridge 令牌、权限管理、配置/状态存储、日志/诊断、崩溃恢复、全屏/默认桌面/开机自启、主页小部件宿主 | 已完成：随机令牌核心 API、每模块独立本地来源 + CSP + 沙箱 iframe、JS Bridge、权限默认拒绝/弹窗/持久化、模块原子配置存储、环形日志与诊断页、GeckoView 会话崩溃恢复、沉浸式全屏、开机自启接收器、清单兼容校验；0.6.0 新增小部件模式（`ui.defaultMode=widget`、`ui.widget`、`/api/open?mode=widget`、多 iframe RPC 路由、可见性通知、最多 4 个小部件与差异更新） |
 | P2 插件体系 | 插件 APK 发现/绑定、AIDL 接口、能力注册、前台服务、权限审计 | 基础已完成：插件 APK 发现与清单校验、首次安装授权确认与持久化、AIDL 绑定与能力调用、权限/能力/插件审计（`audit.log`）、插件管理页；独立前台服务与插件崩溃/重绑完善待补 |
-| P3 网络与设备 | NetworkService、PeerManager、LAN 协议、发现/配对/TLS、流通道、重连 | 已完成基础运行时：UDP 45892 + NSD 发现、TLS 1.2 + 自签证书/指纹固定、PIN 配对与确认/锁定/过期/撤销、信任与密钥存储、两轮会话握手/心跳/退避重连、RPC 幂等与限流、24 字节帧头流通道与背压、明文兼容模式（默认关闭）、`network.*` 模块能力与 `core.net.*` 事件、局域网管理页与审计；副屏/控制栏等具体业务插件待后续基于该标准开发 |
+| P3 网络与设备 | NetworkService、PeerManager、LAN 协议、发现/配对/TLS、流通道、重连 | 已完成基础运行时：UDP 45892 + NSD 发现、TLS 1.2 + 自签证书/指纹固定、PIN 配对与确认/锁定/过期/撤销、信任与密钥存储、两轮会话握手/心跳/退避重连、RPC 幂等与限流、24 字节帧头流通道与背压、明文兼容模式（默认关闭）、`network.*` 模块能力与 `core.net.*` 事件、局域网管理页与审计；0.9.0 新增无线模块部署（`module.*` RPC、`module.package` 流上传、校验/原子安装/回滚、`paddesk-tool deploy`）；副屏/控制栏等具体业务插件待后续基于该标准开发 |
 | P4 显示/输入/媒体 | DisplayService/InputService/MediaService/SensorService、亮度/自动亮度、录屏插件、无障碍输入插件、副屏/控制栏示例 | 部分完成：内置 SensorService（可用性/订阅/读取）、DisplayService（窗口/系统/自动亮度、MediaProjection 录屏 JPEG 帧流）、MediaService（麦克风/摄像头预览与拍照/播放/录音/编码器查询）、事件总线与字节流通道、前台活动通知；无障碍输入注入与硬件能力插件化待实现 |
-| P5 工具链 | `.pdpkg` 打包/校验 CLI、模块模板、SDK、自动化测试、发布签名、离线依赖仓库 | 部分：手动构建脚本 + 本机 `tools/`（`paddesk-tool`、模板、SDK/AIDL、插件构建脚本）；自动化测试与离线仓库待完善 |
+| P5 工具链 | `.pdpkg` 打包/校验 CLI、模块模板、SDK、自动化测试、发布签名、离线依赖仓库 | 部分：手动构建脚本 + 本机 `tools/`（`paddesk-tool`、模板、SDK/AIDL、插件构建脚本）；0.9.0 新增 `paddesk-tool discover/pair/deploy/modules/logs/remove` 无线部署与检查命令；自动化测试与离线仓库待完善 |
 
 > 在 P2–P4 完成前，现有 `web`/`app` 模块继续可用；新功能应优先按规范设计接口，避免把临时逻辑写进 Shell/Core。规范新增的权限/错误码已进入目录，运行时在对应阶段实现能力前会拒绝未实现的调用并返回标准错误。
 

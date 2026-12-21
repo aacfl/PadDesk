@@ -6,7 +6,7 @@
 
 ```text
 tools/
-├─ paddesk-tool           Python 3 CLI：env / new / validate / pack / inspect
+├─ paddesk-tool           Python 3 CLI：env / new / validate / pack / inspect / discover / pair / deploy / modules / logs / remove
 ├─ lan-test-peer.py       局域网协议 v1 测试对端（发现/配对/会话/RPC/流背压/模拟主机）
 ├─ sdk/aidl/...           插件 AIDL 契约（IPadDeskPlugin / IPadDeskPluginCallback）
 ├─ templates/
@@ -32,6 +32,14 @@ $TOOL new local.myplugin --type plugin --name "我的插件" --package local.myp
 $TOOL validate ~/pad-work/local.myweb
 $TOOL pack ~/pad-work/local.myweb
 $TOOL inspect tools/out/local.myweb-1.0.0.pdpkg
+
+# 无线部署（需要 Python cryptography；首次先配对一次）
+$TOOL discover
+$TOOL pair <ip> <port> --pin <6位PIN>
+$TOOL deploy ~/pad-work/local.myweb
+$TOOL modules --json
+$TOOL logs --lines 80
+$TOOL remove local.myweb
 ```
 
 插件模板构建（不运行 Gradle，限制内存与优先级）：

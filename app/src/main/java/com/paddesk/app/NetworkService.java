@@ -64,6 +64,7 @@ public final class NetworkService {
     private final Context context;
     private final EventBus events;
     private final TrustStore trust;
+    private final ModuleInstaller moduleInstaller;
     private final File settingsFile;
     private final Object lock = new Object();
 
@@ -106,6 +107,7 @@ public final class NetworkService {
         this.context = context.getApplicationContext();
         this.events = events;
         this.trust = new TrustStore(this.context);
+        this.moduleInstaller = new ModuleInstaller(this.context);
         this.settingsFile = new File(ConfigStore.frameworkDir(this.context), "network.json");
         loadSettings();
     }
@@ -607,6 +609,7 @@ public final class NetworkService {
             closeQuietly(p.socket);
         }
         for (ClientPair cp : cpairs) closeQuietly(cp.socket);
+        moduleInstaller.abortAll();
         synchronized (lock) {
             discovered.clear();
             streams.clear();
@@ -1643,6 +1646,8 @@ public final class NetworkService {
                 response.put("sessionId", s.sessionId);
                 response.put("ok", true);
                 response.put("result", result);
+            } else if (method.startsWith("module.")) {
+                response = handleModuleRpc(s, peer, id, method, payload);
             } else if ("display.brightness.get".equals(method)) {
                 if (!TrustStore.isPeerCapabilityGranted(peer, "display.brightness")) {
                     response = NetProtocol.errorMessage("rpc.error", id, s.sessionId, "PAD-PRM-001", "peer capability not granted: display.brightness", false);
@@ -1664,6 +1669,47 @@ public final class NetworkService {
         }
     }
 
+    private JSONObject handleModuleRpc(Session s, JSONObject peer, String id, String method, JSONObject payload) throws Exception {
+        String requiredCap;
+        if ("module.list".equals(method) || "module.logs".equals(method)) {
+            requiredCap = "module.inspect";
+        } else if ("module.deploy.begin".equals(method) || "module.deploy.commit".equals(method)
+                || "module.deploy.abort".equals(method) || "module.remove".equals(method)) {
+            requiredCap = "module.deploy";
+        } else {
+            return NetProtocol.errorMessage("rpc.error", id, s.sessionId, "PAD-CAP-001",
+                    "capability not available: " + method, false);
+        }
+        if (!TrustStore.isPeerCapabilityGranted(peer, requiredCap)) {
+            return NetProtocol.errorMessage("rpc.error", id, s.sessionId, "PAD-PRM-001",
+                    "peer capability not granted: " + requiredCap, false);
+        }
+        try {
+            JSONObject result;
+            if ("module.list".equals(method)) result = moduleInstaller.list();
+            else if ("module.logs".equals(method)) result = moduleInstaller.logs(payload);
+            else if ("module.deploy.begin".equals(method)) result = moduleInstaller.begin(s.peerId, payload);
+            else if ("module.deploy.commit".equals(method)) result = moduleInstaller.commit(s.peerId, payload);
+            else if ("module.deploy.abort".equals(method)) {
+                moduleInstaller.abort(payload.optString("uploadId", ""));
+                result = new JSONObject().put("aborted", true);
+            } else {
+                result = moduleInstaller.remove(s.peerId, payload);
+            }
+            JSONObject resp = NetProtocol.message("rpc.response");
+            resp.put("id", id);
+            resp.put("sessionId", s.sessionId);
+            resp.put("ok", true);
+            resp.put("result", result);
+            return resp;
+        } catch (ModuleInstaller.DeployException e) {
+            return NetProtocol.errorMessage("rpc.error", id, s.sessionId, e.code, e.getMessage(), e.retryable);
+        } catch (Exception e) {
+            return NetProtocol.errorMessage("rpc.error", id, s.sessionId, "PAD-RUN-004",
+                    "module rpc failed: " + e.getMessage(), true);
+        }
+    }
+
     private void handleRpcResponse(Session s, JSONObject msg) {
         String id = msg.optString("id", "");
         PendingRpc p;
@@ -1677,10 +1723,25 @@ public final class NetworkService {
 
     private void handleStreamOpen(Session s, JSONObject msg) {
         String id = msg.optString("id", "");
+        String kind = msg.optString("kind", "file");
+        JSONObject params = msg.optJSONObject("params");
         JSONObject peer = trust.findPeer(s.peerId);
-        boolean allowed = TrustStore.isPeerCapabilityGranted(peer, "display.capture")
-                || TrustStore.isPeerCapabilityGranted(peer, "display.present")
-                || TrustStore.isPeerCapabilityGranted(peer, "bridge.stream");
+        boolean allowed;
+        if ("module.package".equals(kind)) {
+            allowed = TrustStore.isPeerCapabilityGranted(peer, "module.deploy");
+            if (allowed) {
+                String uploadId = params == null ? "" : params.optString("uploadId", "");
+                if (!moduleInstaller.canAttach(uploadId, s.peerId)) {
+                    send(s, NetProtocol.errorMessage("stream.reject", id, s.sessionId,
+                            "PAD-PKG-001", "unknown or already used uploadId", false));
+                    return;
+                }
+            }
+        } else {
+            allowed = TrustStore.isPeerCapabilityGranted(peer, "display.capture")
+                    || TrustStore.isPeerCapabilityGranted(peer, "display.present")
+                    || TrustStore.isPeerCapabilityGranted(peer, "bridge.stream");
+        }
         if (!allowed) {
             send(s, NetProtocol.errorMessage("stream.reject", id, s.sessionId, "PAD-PRM-001", "peer not granted stream capability", false));
             return;
@@ -1741,11 +1802,21 @@ public final class NetworkService {
             closeQuietly(socket);
             return;
         }
+        StreamReceiver receiver = new StreamReceiver(streamId, ps.streamNum, ps.session, ps.kind, ps.params);
+        if ("module.package".equals(ps.kind)) {
+            String uploadId = ps.params == null ? "" : ps.params.optString("uploadId", "");
+            if (!moduleInstaller.bindStream(uploadId, streamId, ps.peerId)) {
+                NetProtocol.writeError(out, "stream.reject", "", null, "PAD-PKG-001",
+                        "upload unavailable or already attached", false);
+                closeQuietly(socket);
+                return;
+            }
+            receiver.uploadId = uploadId;
+        }
         JSONObject accept = NetProtocol.message("stream.accept");
         accept.put("ok", true);
         accept.put("streamId", streamId);
         NetProtocol.write(out, accept);
-        StreamReceiver receiver = new StreamReceiver(streamId, ps.streamNum, ps.session, ps.kind, ps.params);
         synchronized (lock) { streams.put(streamId, receiver); }
         socket.setSoTimeout(0);
         try {
@@ -1772,12 +1843,14 @@ public final class NetworkService {
                     break;
                 }
                 byte[] payload = payloadLen == 0 ? new byte[0] : NetProtocol.readFully(in, payloadLen);
+                if (receiver.uploadId != null) moduleInstaller.appendFrame(receiver.uploadId, payload);
                 receiver.onFrame(flags, seq, ts, payload);
             }
         } catch (Exception e) {
             if (!receiver.closed) LogService.w(TAG, "stream " + streamId + " ended: " + e.getMessage());
         } finally {
             synchronized (receiver) { receiver.closed = true; receiver.socket = socket; }
+            if (receiver.uploadId != null) moduleInstaller.finishUpload(receiver.uploadId);
         }
     }
 
@@ -2170,6 +2243,8 @@ public final class NetworkService {
         try {
             arr.put(new JSONObject().put("id", "device.info").put("version", "1.0.0"));
             arr.put(new JSONObject().put("id", "net.echo").put("version", "1.0.0"));
+            arr.put(new JSONObject().put("id", "module.deploy").put("version", "1.0.0"));
+            arr.put(new JSONObject().put("id", "module.inspect").put("version", "1.0.0"));
         } catch (Exception ignored) {
         }
         return arr;
@@ -2420,6 +2495,7 @@ public final class NetworkService {
         int receivedFrames, droppedFrames, lastSeq = -1, outOfOrder, pausedDrops;
         long receivedBytes;
         boolean paused, congested, closed;
+        String uploadId;
         Socket socket;
 
         StreamReceiver(String streamId, int streamNum, Session session, String kind, JSONObject params) {
@@ -2431,6 +2507,15 @@ public final class NetworkService {
         }
 
         void onFrame(int flags, int seq, long ts, byte[] payload) {
+            if (uploadId != null) {
+                synchronized (this) {
+                    receivedFrames++;
+                    receivedBytes += payload.length;
+                    if (lastSeq >= 0 && seq <= lastSeq) outOfOrder++;
+                    lastSeq = seq;
+                }
+                return;
+            }
             boolean sendPause = false;
             synchronized (this) {
                 receivedFrames++;
