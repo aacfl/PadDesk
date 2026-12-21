@@ -12,13 +12,11 @@
   const widgetsSection = $("widgets-section");
   const widgetsEl = $("widgets");
   const widgetCountEl = $("widget-count");
-  const widgetsNav = $("widgets-nav");
-  const widgetsPrev = $("widgets-prev");
-  const widgetsNext = $("widgets-next");
   const modulesNav = $("modules-nav");
   const modulesPrev = $("modules-prev");
   const modulesNext = $("modules-next");
-  const MAX_WIDGETS = 4;
+  const GRID_COLS = 16;
+  const GRID_ROWS = 4;
   const widgetEntries = new Map();
   const toastEl = $("toast");
   let toastTimer = null;
@@ -104,9 +102,7 @@
     }, true);
   }
 
-  enableTouchDrag(widgetsEl);
   enableTouchDrag(modulesEl);
-  const updateWidgetsNav = bindRowNav(widgetsEl, widgetsNav, widgetsPrev, widgetsNext);
   const updateModulesNav = bindRowNav(modulesEl, modulesNav, modulesPrev, modulesNext);
   const serviceFrames = new Map();
   const serviceRegistered = new Map();
@@ -179,8 +175,8 @@
       return Number.isFinite(n) ? Math.min(max, Math.max(min, Math.round(n))) : def;
     };
     return {
-      w: clampInt(w.w, 1, 4, 2),
-      h: clampInt(w.h, 1, 4, 2),
+      w: clampInt(w.w, 1, GRID_COLS, 4),
+      h: clampInt(w.h, 1, GRID_ROWS, 2),
       expandable: w.expandable !== false,
       refresh: clampInt(w.refresh, 0, 86400, 0)
     };
@@ -219,10 +215,12 @@
     }
   }
 
-  function applyWidgetConfig(entry, item) {
+  function applyWidgetConfig(entry, item, placement) {
     const cfg = widgetConfig(item);
-    entry.wrap.style.setProperty("--widget-w", String(cfg.w));
-    entry.wrap.style.setProperty("--widget-h", String(cfg.h));
+    if (placement) {
+      entry.wrap.style.gridRow = (placement.r + 1) + " / span " + cfg.h;
+      entry.wrap.style.gridColumn = (placement.c + 1) + " / span " + cfg.w;
+    }
     entry.titleEl.textContent = item.name || item.id;
     if (entry.expandBtn) entry.expandBtn.classList.toggle("hidden", !cfg.expandable);
     if (entry.timer) {
@@ -238,7 +236,7 @@
     }
   }
 
-  function createWidget(item) {
+  function createWidget(item, placement) {
     const wrap = document.createElement("div");
     wrap.className = "widget-card";
     const head = document.createElement("div");
@@ -275,7 +273,7 @@
         // ignore
       }
     });
-    applyWidgetConfig(entry, item);
+    applyWidgetConfig(entry, item, placement);
     loadWidgetUrl(entry, false);
     return entry;
   }
@@ -293,35 +291,68 @@
     serviceRegistered.delete(id);
   }
 
+  function placeWidgets(candidates) {
+    const used = Array.from({ length: GRID_ROWS }, () => new Array(GRID_COLS).fill(false));
+    const placed = [];
+    const skipped = [];
+    candidates.forEach((item) => {
+      const cfg = widgetConfig(item);
+      let pos = null;
+      for (let r = 0; r <= GRID_ROWS - cfg.h && !pos; r++) {
+        for (let c = 0; c <= GRID_COLS - cfg.w; c++) {
+          let fits = true;
+          for (let rr = r; rr < r + cfg.h && fits; rr++) {
+            for (let cc = c; cc < c + cfg.w; cc++) {
+              if (used[rr][cc]) { fits = false; break; }
+            }
+          }
+          if (fits) { pos = { r, c }; break; }
+        }
+      }
+      if (!pos) {
+        skipped.push(item);
+        return;
+      }
+      for (let rr = pos.r; rr < pos.r + cfg.h; rr++) {
+        for (let cc = pos.c; cc < pos.c + cfg.w; cc++) used[rr][cc] = true;
+      }
+      placed.push({ item, cfg, r: pos.r, c: pos.c });
+    });
+    return { placed, skipped };
+  }
+
   function renderWidgets(list) {
-    const candidates = list.filter(isWidgetModule);
-    const active = candidates.slice(0, MAX_WIDGETS);
-    const activeIds = new Set(active.map((i) => i.id));
+    const candidates = list.filter(isWidgetModule).slice().sort((a, b) => {
+      const oa = Number.isFinite(Number(a.order)) ? Number(a.order) : 0;
+      const ob = Number.isFinite(Number(b.order)) ? Number(b.order) : 0;
+      if (oa !== ob) return oa - ob;
+      return String(a.id).localeCompare(String(b.id));
+    });
+    const { placed, skipped } = placeWidgets(candidates);
+    const activeIds = new Set(placed.map((p) => p.item.id));
     Array.from(widgetEntries.keys()).forEach((id) => {
       if (!activeIds.has(id)) destroyWidget(id);
     });
-    if (!active.length) {
+    if (!placed.length) {
       widgetsSection.classList.add("hidden");
-      widgetsNav.classList.add("hidden");
       widgetCountEl.textContent = "";
       return;
     }
     widgetsSection.classList.remove("hidden");
     widgetCountEl.textContent = "共 " + candidates.length + " 个小部件"
-      + (candidates.length > active.length ? " · 最多显示 " + MAX_WIDGETS + " 个，其余保留为卡片" : "");
-    active.forEach((item) => {
+      + (skipped.length ? " · 超出 4×16 网格未显示 " + skipped.length + " 个，保留为卡片" : "");
+    placed.forEach(({ item, r, c }) => {
       let entry = widgetEntries.get(item.id);
       if (!entry) {
-        entry = createWidget(item);
+        entry = createWidget(item, { r, c });
         widgetEntries.set(item.id, entry);
         widgetsEl.appendChild(entry.wrap);
       } else {
         entry.item = item;
-        applyWidgetConfig(entry, item);
+        applyWidgetConfig(entry, item, { r, c });
         if (!entry.frame.getAttribute("src")) loadWidgetUrl(entry, false);
       }
     });
-    requestAnimationFrame(updateWidgetsNav);
   }
 
   function overlaysOpen() {

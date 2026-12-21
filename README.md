@@ -38,7 +38,7 @@ PadDesk 的做法是**契约先行、核心稳定、能力外置**：
 | 设备能力 | 传感器、亮度/自动亮度、MediaProjection 录屏帧流、麦克风 PCM、摄像头预览/拍照、音频播放/录音、编码器查询 |
 | 工具链 | 本机 `paddesk-tool`（env/new/validate/pack/inspect/discover/pair/deploy/modules/logs/remove）、模块与插件模板、AIDL 契约、协议测试对端 `lan-test-peer.py` |
 | 示例模块 | `clock`（桌面时钟，web）、`chat`（Chatbox 应用，app）、`macrodeck`（Macro Deck 3 宏键盘面板，web） |
-| 主页小部件 | 0.6.0 新增：`ui.defaultMode="widget"`，主页最多嵌入 4 个小部件，支持展开全屏、可见性通知、按需自动重载与差异更新；0.8.2 改为横向滑动紧凑卡片 |
+| 主页小部件 | 0.6.0 新增：`ui.defaultMode="widget"`，支持展开全屏、可见性通知、按需自动重载与差异更新；0.11.0 改为 4 行 × 16 列自由尺寸单页网格（`w` 1–16、`h` 1–4），按 order 行优先首次适配，溢出保留为卡片 |
 | 显示设置 | 0.10.0 新增：Shell「设置 → 屏幕亮度」，含手动亮度、自动亮度、息屏时间、睡眠模式（定时低亮度+短息屏）、模拟息屏显示（低亮度黑底时钟）；框架不再无条件常亮 |
 | 无线模块部署 | 0.9.0 新增：电脑端经 P3 局域网加密通道配对后，直接上传并原子安装/更新/移除 web 模块（`module.deploy` / `module.inspect` 能力、`module.*` RPC 与 `module.package` 流），不依赖 ADB 与安卓系统；框架 APK 自身 OTA 仍需系统安装确认 |
 | 真机验证 | 在 XP22A 上完成配对/重配/撤销、会话认证、RPC、流 pause/resume、平板主动配对 mock-host 验证（`lan-test-peer.py` 11/11 通过）；0.6.0 完成多小部件隔离、展开/返回、可见性、自动重载与超限回退卡片验证；0.9.0 完成无线配对请求 `module.deploy/module.inspect`、`paddesk-tool modules/logs/deploy/remove` 对米家模块与临时测试模块的真机验证 |
@@ -155,7 +155,8 @@ PadDesk.visibility.isVisible();                         // 当前是否可见
 ### 5.6 主页小部件模式（0.6.0）
 
 - **标准先行**：`ui.defaultMode` 新增 `"widget"`；`ui.widget { w, h, expandable, refresh }` 仅 `web` 模块可用，`schemaVersion` 保持 1 向后兼容
-- **宿主行为**：Shell 在模块卡片上方按 `order` 嵌入最多 4 个小部件，超出保留为模块卡片并提示；已有 iframe 按模块 ID 差异更新，不重复重建
+- **自由网格（0.11.0）**：小部件区固定 4 行 × 16 列单页网格，`w` 1–16、`h` 1–4（默认 4×2），按 `order` 行优先首次适配放置，不横向滚动/翻页；空间不足保留为卡片并提示
+- **宿主行为**：Shell 在模块卡片上方嵌入小部件；已有 iframe 按模块 ID 差异更新，不重复重建
 - **隔离不变**：小部件复用网页模块的独立来源、随机令牌、HttpOnly Cookie、CSP 与 Bridge，不新增权限
 - **交互**：支持“展开”按钮进入全屏；`PadDesk.home()` 在全屏中返回首页、在小部件中展开全屏；关闭全屏时若同模块仍有小部件则不销毁模块资源
 - **可见性与刷新**：被全屏/管理页遮挡时 Shell 推送 `paddesk-visibility`，Bridge 提供 `PadDesk.visibility.isVisible/on`；`refresh` 仅在可见时按最小 10 秒间隔自动重载
@@ -311,7 +312,7 @@ python3 tools/lan-test-peer.py --help
 
 | 阶段 | 内容 | 状态（0.10.0） |
 |---|---|---|
-| P0 规范 | 总规范 + 清单 Schema + 权限/错误码表 + LAN/设备/插件详细规范 + 小部件模式与无线部署规范 | 已完成（v1.4） |
+| P0 规范 | 总规范 + 清单 Schema + 权限/错误码表 + LAN/设备/插件详细规范 + 小部件模式与无线部署规范 | 已完成（v1.5） |
 | P1 核心加固 | 清单校验/版本兼容、模块来源隔离、Bridge 令牌、权限管理、存储、日志/诊断、崩溃恢复、主页小部件模式 | 已完成 |
 | P2 插件体系 | 插件 APK 发现/绑定、AIDL 接口、能力注册、前台服务、权限审计 | 基础完成；独立前台服务与插件崩溃重绑待补 |
 | P3 网络与设备 | NetworkService、PeerManager、LAN 协议、发现/配对/TLS、流通道、重连、无线模块部署 | 已完成基础运行时与无线模块部署；副屏/控制栏等业务插件待基于该标准开发 |

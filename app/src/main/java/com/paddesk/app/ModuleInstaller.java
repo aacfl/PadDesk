@@ -561,11 +561,13 @@ public final class ModuleInstaller {
                     String k = keys.next();
                     if (!inArray(k, WIDGET_KEYS)) throw new DeployException("PAD-MOD-002", "ui.widget has unknown field: " + k, false);
                 }
-                for (String k : new String[]{"w", "h"}) {
-                    if (w.has(k)) {
-                        int v = w.optInt(k, -1);
-                        if (v < 1 || v > 4) throw new DeployException("PAD-MOD-002", "ui.widget." + k + " must be 1..4", false);
-                    }
+                if (w.has("w")) {
+                    int v = w.optInt("w", -1);
+                    if (v < 1 || v > 16) throw new DeployException("PAD-MOD-002", "ui.widget.w must be 1..16", false);
+                }
+                if (w.has("h")) {
+                    int v = w.optInt("h", -1);
+                    if (v < 1 || v > 4) throw new DeployException("PAD-MOD-002", "ui.widget.h must be 1..4", false);
                 }
                 if (w.has("expandable") && !(w.opt("expandable") instanceof Boolean)) {
                     throw new DeployException("PAD-MOD-002", "ui.widget.expandable must be boolean", false);

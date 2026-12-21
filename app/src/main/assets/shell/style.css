@@ -235,21 +235,13 @@ body {
 
 .widgets-grid {
   display: grid;
-  grid-auto-flow: column;
-  grid-auto-columns: calc((100% - 36px) / 4);
+  grid-template-columns: repeat(16, minmax(0, 1fr));
+  grid-template-rows: repeat(4, 49px);
   gap: 12px;
-  overflow-x: auto;
-  overflow-y: hidden;
   padding: 2px 2px 8px;
-  -webkit-overflow-scrolling: touch;
-  scroll-snap-type: x proximity;
-  touch-action: pan-y;
 }
 
 .widget-card {
-  grid-column: span var(--widget-w, 2);
-  align-self: start;
-  scroll-snap-align: start;
   border-radius: 16px;
   border: 1px solid var(--border);
   background: rgba(18, 27, 45, 0.86);
@@ -257,6 +249,7 @@ body {
   display: flex;
   flex-direction: column;
   min-width: 0;
+  min-height: 0;
 }
 
 .widget-head {
@@ -286,8 +279,8 @@ body {
 }
 
 .widget-body {
-  height: calc(var(--widget-h, 2) * 118px - 36px);
-  min-height: 80px;
+  flex: 1;
+  min-height: 0;
 }
 
 .widget-frame {
@@ -923,6 +916,4 @@ body {
   .brand-name { font-size: 21px; }
   .brand-sub { font-size: 11.5px; }
   .card { flex-basis: 170px; }
-  .widgets-grid { grid-auto-columns: calc((100% - 12px) / 2); }
-  .widget-card { grid-column: span 2; }
 }

@@ -186,20 +186,21 @@ interface IPadDeskPluginCallback {
 - `checksums.sha256` 格式：每行 `<64位小写hex>  <相对路径>`，路径按字典序排序，不包含 `checksums.sha256` 与 `signature.p7s` 自身。
 - `signature.p7s` 为可选 CMS/PKCS#7 分离签名，覆盖 `checksums.sha256`；框架按信任等级校验，失败返回 `PAD-PKG-002`/`PAD-PKG-003`。
 
-### 3.2 网页小部件模块（0.6.0）
+### 3.2 网页小部件模块（0.6.0；自由网格 0.11.0）
 
 网页模块（`type=web`）在清单的 `ui` 中声明 `"defaultMode": "widget"` 即可在 PadDesk 主页以小部件形式嵌入，不需要新的模块类型或新的权限：
 
 ```json
 "ui": {
   "defaultMode": "widget",
-  "widget": { "w": 2, "h": 2, "expandable": true, "refresh": 0 }
+  "widget": { "w": 8, "h": 4, "expandable": true, "refresh": 0 }
 }
 ```
 
-- `w`/`h`：占用网格列/行（1–4，默认 2）；`expandable`：是否显示“展开”按钮（默认 true）；`refresh`：自动重载秒数（0 关闭，最小生效 10 秒）。
+- `w`/`h`：占用 4 行 × 16 列单页网格的列数/行数（`w` 1–16，默认 4；`h` 1–4，默认 2）；`expandable`：是否显示“展开”按钮（默认 true）；`refresh`：自动重载秒数（0 关闭，最小生效 10 秒）。
+- 网格放置：按清单 `order` 升序、行优先首次适配；`8×4` 等于半屏（与原 2×2 小部件视觉一致），`16×4` 占满整行；放不下的小部件保留为普通卡片。
 - 小部件与全屏模块使用同一隔离来源与 `PadDesk` Bridge；`PadDesk.home()` 在小部件中展开全屏，在全屏中返回首页；`PadDesk.visibility.on(handler)` / `PadDesk.visibility.isVisible()` 感知是否被其他页面遮挡。
-- Shell 最多同时嵌入 4 个小部件；超出或非 `web` 模块仍以普通卡片展示。`/api/open?id=<id>&mode=widget` 用于获取小部件入口，未声明时返回 `PAD-MOD-010`。
+- Shell 小部件区固定 4 行 × 16 列单页展示，不横向滚动或翻页；空间不足或非 `web` 模块仍以普通卡片展示。`/api/open?id=<id>&mode=widget` 用于获取小部件入口，未声明时返回 `PAD-MOD-010`。
 - 本机校验：`tools/paddesk-tool validate <模块目录>` 会检查 `ui.defaultMode`、`ui.widget` 字段与 web 类型限制。
 
 ### 3.3 版本与完整性
