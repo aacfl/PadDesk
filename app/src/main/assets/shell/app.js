@@ -171,11 +171,22 @@
       && item.ui && item.ui.defaultMode === "widget");
   }
 
+  function scheduleWidgetRetry(entry) {
+    if (entry.retryTimer) return;
+    entry.retryTimer = setTimeout(() => {
+      entry.retryTimer = null;
+      if (widgetEntries.get(entry.item.id) === entry && !entry.frame.getAttribute("src")) {
+        loadWidgetUrl(entry, false);
+      }
+    }, 3000);
+  }
+
   async function loadWidgetUrl(entry, reload) {
     try {
       const res = await apiGet("/api/open?id=" + encodeURIComponent(entry.item.id) + "&mode=widget");
       if (!res || res.ok === false || !res.url) {
         toast("小部件加载失败：" + errorMessage(res));
+        scheduleWidgetRetry(entry);
         return;
       }
       entry.origin = res.origin || new URL(res.url).origin;
@@ -183,6 +194,7 @@
       entry.frame.src = reload ? res.url + "&_r=" + Date.now() : res.url;
     } catch (err) {
       toast("小部件加载失败：" + err.message);
+      scheduleWidgetRetry(entry);
     }
   }
 
@@ -252,6 +264,8 @@
     if (!entry) return;
     if (entry.timer) clearInterval(entry.timer);
     entry.timer = null;
+    if (entry.retryTimer) clearTimeout(entry.retryTimer);
+    entry.retryTimer = null;
     try { entry.frame.src = "about:blank"; } catch (err) {}
     if (entry.wrap && entry.wrap.parentNode) entry.wrap.parentNode.removeChild(entry.wrap);
     widgetEntries.delete(id);
@@ -283,6 +297,7 @@
       } else {
         entry.item = item;
         applyWidgetConfig(entry, item);
+        if (!entry.frame.getAttribute("src")) loadWidgetUrl(entry, false);
       }
     });
     requestAnimationFrame(updateWidgetsNav);
