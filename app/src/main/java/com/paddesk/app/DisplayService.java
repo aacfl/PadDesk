@@ -608,15 +608,19 @@ public final class DisplayService {
                     }
                     publishBrightness("user", "system", Math.round(autoCurrent), "auto", "user");
                 } else {
+                    // Keep the current auto level as the new manual level to avoid a brightness jump.
+                    int manualLevel = (autoRunning && autoCurrent >= 0f)
+                            ? Math.max(0, Math.min(255, Math.round(autoCurrent)))
+                            : o.optInt("brightness", systemBrightness());
                     o.put("autoBrightness", false);
+                    o.put("brightness", manualLevel);
                     stopAutoBrightness();
                     if (canWriteSystem()) {
                         Settings.System.putInt(context.getContentResolver(),
                                 Settings.System.SCREEN_BRIGHTNESS_MODE, Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL);
-                        Settings.System.putInt(context.getContentResolver(), Settings.System.SCREEN_BRIGHTNESS,
-                                o.optInt("brightness", systemBrightness()));
+                        Settings.System.putInt(context.getContentResolver(), Settings.System.SCREEN_BRIGHTNESS, manualLevel);
                     }
-                    publishBrightness("user", "system", o.optInt("brightness", systemBrightness()), "manual", "user");
+                    publishBrightness("user", "system", manualLevel, "manual", "user");
                 }
             }
             if (args.has("timeoutMs")) {
