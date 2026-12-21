@@ -1474,7 +1474,7 @@
       saveDisplaySettings({ sleepMode: checked }, checked ? "已开启睡眠模式" : "已关闭睡眠模式");
     });
     sleepControl.appendChild(sleepToggle);
-    card.appendChild(settingsRow("睡眠模式", "在设定时段内自动降到最低亮度，并按 15 秒息屏", sleepControl));
+    card.appendChild(settingsRow("睡眠模式", "在设定时段内自动降到最低亮度，息屏时间仍按上方设置生效", sleepControl));
 
     if (d.sleepMode) {
       const sleepTimes = netEl("div", "settings-inline settings-times");

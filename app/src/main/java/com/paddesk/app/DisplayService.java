@@ -329,7 +329,6 @@ public final class DisplayService {
         JSONObject o = loadDisplaySettings();
         boolean aod = o.optBoolean("aod", false);
         boolean keep = o.optBoolean("keepAwake", false) || aod || aodActive;
-        if (sleepApplied && !aod && !aodActive) keep = false;
         final boolean flag = keep;
         mainHandler.post(() -> {
             MainActivity a = activityRef.get();
@@ -371,15 +370,7 @@ public final class DisplayService {
 
     private void updateSleepState(JSONObject o) {
         boolean active = inSleepWindow(o);
-        if (active && !sleepApplied) {
-            sleepApplied = true;
-            if (canWriteSystem()) writeSystemTimeout(15000L);
-        } else if (!active && sleepApplied) {
-            sleepApplied = false;
-            if (canWriteSystem() && !o.optBoolean("keepAwake", false)) {
-                writeSystemTimeout(o.optLong("timeoutMs", 60000L));
-            }
-        }
+        sleepApplied = active;
         sleepActive = active;
         applyKeepAwake();
         applyEffectiveBrightness(o);
@@ -397,6 +388,9 @@ public final class DisplayService {
 
     public void applyInitial(MainActivity activity) {
         JSONObject o = loadDisplaySettings();
+        if (canWriteSystem() && !o.optBoolean("keepAwake", false)) {
+            writeSystemTimeout(o.optLong("timeoutMs", 60000L));
+        }
         updateSleepState(o);
         startSleepTicker();
     }
@@ -415,7 +409,15 @@ public final class DisplayService {
         b.put("autoSupported", hasLight && canWrite);
         b.put("canWriteSystem", canWrite);
         result.put("brightness", b);
-        result.put("timeoutMs", o.optLong("timeoutMs", 60000L));
+        long timeout = o.optLong("timeoutMs", 60000L);
+        if (canWrite) {
+            try {
+                timeout = Settings.System.getLong(context.getContentResolver(),
+                        Settings.System.SCREEN_OFF_TIMEOUT, timeout);
+            } catch (Exception ignored) {
+            }
+        }
+        result.put("timeoutMs", timeout);
         result.put("keepAwake", o.optBoolean("keepAwake", false));
         result.put("sleepMode", o.optBoolean("sleepMode", false));
         result.put("sleepStart", o.optString("sleepStart", "22:00"));
@@ -464,7 +466,7 @@ public final class DisplayService {
                     if (t < 15000L) t = 15000L;
                     o.put("keepAwake", false);
                     o.put("timeoutMs", t);
-                    if (!sleepApplied) writeSystemTimeout(t);
+                    writeSystemTimeout(t);
                 }
             }
             if (args.has("keepAwake")) {
@@ -474,7 +476,7 @@ public final class DisplayService {
                     long t = args.optLong("timeoutMs", 60000L);
                     if (t > 0) {
                         o.put("timeoutMs", t);
-                        if (!sleepApplied) writeSystemTimeout(t);
+                        writeSystemTimeout(t);
                     }
                 }
             }
@@ -520,7 +522,15 @@ public final class DisplayService {
         JSONObject o = loadDisplaySettings();
         JSONObject result = new JSONObject();
         result.put("idleMs", Math.max(0L, System.currentTimeMillis() - lastInteractionAt));
-        result.put("timeoutMs", o.optLong("timeoutMs", 60000L));
+        long timeout = o.optLong("timeoutMs", 60000L);
+        if (canWriteSystem()) {
+            try {
+                timeout = Settings.System.getLong(context.getContentResolver(),
+                        Settings.System.SCREEN_OFF_TIMEOUT, timeout);
+            } catch (Exception ignored) {
+            }
+        }
+        result.put("timeoutMs", timeout);
         result.put("keepAwake", o.optBoolean("keepAwake", false));
         result.put("aod", o.optBoolean("aod", false));
         result.put("aodActive", aodActive);

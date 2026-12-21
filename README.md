@@ -2,7 +2,7 @@
 
 > 把一台 Android 7.1 旧平板变成**可独立安装模块的桌面摆件与设备能力宿主**：框架只负责显示、切换、发现与能力仲裁，所有业务功能都是可插拔的独立模块。
 
-- 当前版本：`0.10.2`（API Level 1，模块清单 Schema v1，规范基线 v1.4）
+- 当前版本：`0.11.1`（API Level 1，模块清单 Schema v1，规范基线 v1.4）
 - 目标设备：希沃 XP22A（Android 7.1.2 / API 25 / 2GB RAM / 非 root / arm64-v8a）
 - 渲染内核：内嵌 Mozilla GeckoView 131（不依赖系统 WebView）
 - 展示页：[`docs/index.html`](docs/index.html)（可本地打开，也可开启 GitHub Pages 分享）
@@ -39,7 +39,7 @@ PadDesk 的做法是**契约先行、核心稳定、能力外置**：
 | 工具链 | 本机 `paddesk-tool`（env/new/validate/pack/inspect/discover/pair/deploy/modules/logs/remove）、模块与插件模板、AIDL 契约、协议测试对端 `lan-test-peer.py` |
 | 示例模块 | `clock`（桌面时钟，web）、`chat`（Chatbox 应用，app）、`macrodeck`（Macro Deck 3 宏键盘面板，web） |
 | 主页小部件 | 0.6.0 新增：`ui.defaultMode="widget"`，支持展开全屏、可见性通知、按需自动重载与差异更新；0.11.0 改为 4 行 × 16 列自由尺寸单页网格（`w` 1–16、`h` 1–4），按 order 行优先首次适配，溢出保留为卡片 |
-| 显示设置 | 0.10.0 新增：Shell「设置 → 屏幕亮度」，含手动亮度、自动亮度、息屏时间、睡眠模式（定时低亮度+短息屏）、模拟息屏显示（低亮度黑底时钟）；框架不再无条件常亮 |
+| 显示设置 | 0.10.0 新增：Shell「设置 → 屏幕亮度」，含手动亮度、自动亮度、息屏时间、睡眠模式（定时最低亮度）、模拟息屏显示（低亮度黑底时钟）；框架不再无条件常亮 |
 | 无线模块部署 | 0.9.0 新增：电脑端经 P3 局域网加密通道配对后，直接上传并原子安装/更新/移除 web 模块（`module.deploy` / `module.inspect` 能力、`module.*` RPC 与 `module.package` 流），不依赖 ADB 与安卓系统；框架 APK 自身 OTA 仍需系统安装确认 |
 | 真机验证 | 在 XP22A 上完成配对/重配/撤销、会话认证、RPC、流 pause/resume、平板主动配对 mock-host 验证（`lan-test-peer.py` 11/11 通过）；0.6.0 完成多小部件隔离、展开/返回、可见性、自动重载与超限回退卡片验证；0.9.0 完成无线配对请求 `module.deploy/module.inspect`、`paddesk-tool modules/logs/deploy/remove` 对米家模块与临时测试模块的真机验证 |
 
@@ -179,7 +179,7 @@ PadDesk.visibility.isVisible();                         // 当前是否可见
 - **手动调节**：0–255 亮度滑块，写系统亮度（需 `WRITE_SETTINGS`，未授权时退化为窗口亮度）
 - **自动亮度**：切换系统自动亮度模式，要求存在环境光传感器且已授予 `WRITE_SETTINGS`
 - **息屏时间**：15 秒 / 30 秒 / 1 / 2 / 5 / 10 / 30 分钟 / 永不；框架启动时不再强制 `FLAG_KEEP_SCREEN_ON`
-- **睡眠模式**：设定开始/结束时段，时段内自动最低亮度、释放常亮并按 15 秒允许息屏，结束后恢复
+- **睡眠模式**：设定开始/结束时段，时段内自动降到最低亮度并保持常亮设置，息屏时间仍按上方设置生效，结束后恢复用户亮度
 - **息屏显示**：静置达到息屏时间后以最低亮度显示黑底时钟，轻触唤醒；非 root 设备非硬件级 AOD，屏幕背光仍点亮
 
 ### 5.9 模块生态与示例
