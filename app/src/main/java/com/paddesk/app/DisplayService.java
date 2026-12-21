@@ -6,8 +6,6 @@ import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.PixelFormat;
 import android.hardware.Sensor;
-import android.hardware.SensorEvent;
-import android.hardware.SensorEventListener;
 import android.hardware.SensorManager;
 import android.hardware.display.DisplayManager;
 import android.hardware.display.VirtualDisplay;
@@ -48,32 +46,12 @@ public final class DisplayService {
     private final StreamService streams;
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private final Handler settingsHandler = new Handler(Looper.getMainLooper());
-    private final Handler autoHandler = new Handler(Looper.getMainLooper());
     private final Map<String, Integer> windowLevels = new HashMap<>();
     private volatile long lastInteractionAt = System.currentTimeMillis();
     private boolean sleepActive = false;
     private boolean sleepApplied = false;
     private boolean aodActive = false;
     private boolean tickerStarted = false;
-    private boolean autoRunning = false;
-    private float autoTarget = -1f;
-    private float autoCurrent = -1f;
-    private float autoSmoothedLux = -1f;
-    private long autoLastTickMs = 0L;
-    private int lastAutoApplied = -1;
-    private SensorManager autoSensorManager;
-    private SensorEventListener autoListener;
-    private final Runnable autoTicker = new Runnable() {
-        @Override
-        public void run() {
-            if (!autoRunning) return;
-            try {
-                autoTick();
-            } catch (Exception ignored) {
-            }
-            autoHandler.postDelayed(this, 50L);
-        }
-    };
     private final Runnable sleepTicker = new Runnable() {
         @Override
         public void run() {
@@ -288,7 +266,6 @@ public final class DisplayService {
                 o.put("timeoutMs", t);
             }
             if (!o.has("keepAwake")) o.put("keepAwake", false);
-            if (!o.has("autoBrightness")) o.put("autoBrightness", false);
             if (!o.has("sleepMode")) o.put("sleepMode", false);
             if (!o.has("sleepStart")) o.put("sleepStart", "22:00");
             if (!o.has("sleepEnd")) o.put("sleepEnd", "07:00");
@@ -375,103 +352,6 @@ public final class DisplayService {
         });
     }
 
-    // ---- Framework-managed auto brightness (0.10.1): faster response + smooth transitions ----
-
-    private boolean startAutoBrightness(JSONObject o) {
-        if (!hasLightSensor()) return false;
-        if (autoRunning) return true;
-        SensorManager sm = (SensorManager) context.getSystemService(Context.SENSOR_SERVICE);
-        Sensor light = sm == null ? null : sm.getDefaultSensor(Sensor.TYPE_LIGHT);
-        if (light == null) return false;
-        autoSensorManager = sm;
-        autoTarget = -1f;
-        autoCurrent = Math.max(0f, Math.min(255f, o.optInt("brightness", systemBrightness())));
-        autoSmoothedLux = -1f;
-        autoLastTickMs = 0L;
-        lastAutoApplied = -1;
-        autoRunning = true;
-        autoListener = new SensorEventListener() {
-            @Override
-            public void onSensorChanged(SensorEvent event) {
-                if (!autoRunning || event == null || event.values == null || event.values.length == 0) return;
-                float lux = Math.max(0f, event.values[0]);
-                if (autoSmoothedLux < 0f) {
-                    autoSmoothedLux = lux;
-                } else {
-                    // React quickly when getting brighter, ease off when getting darker.
-                    float alpha = lux > autoSmoothedLux ? 0.7f : 0.3f;
-                    autoSmoothedLux += (lux - autoSmoothedLux) * alpha;
-                }
-                // Perceptual curve: 0 lux -> 16, 10 -> 73, 100 -> 126, 1000 -> 181, 10000 -> 236.
-                float target = 16f + 55f * (float) Math.log10(autoSmoothedLux + 1.0);
-                autoTarget = Math.max(12f, Math.min(255f, target));
-            }
-
-            @Override
-            public void onAccuracyChanged(Sensor sensor, int accuracy) {
-            }
-        };
-        try {
-            sm.registerListener(autoListener, light, SensorManager.SENSOR_DELAY_UI);
-        } catch (Exception e) {
-            LogService.w("DisplayService", "auto brightness sensor register failed: " + e.getMessage());
-            autoListener = null;
-            autoRunning = false;
-            return false;
-        }
-        autoHandler.removeCallbacks(autoTicker);
-        autoHandler.post(autoTicker);
-        applyWindowBrightnessValue(Math.round(autoCurrent));
-        return true;
-    }
-
-    private void stopAutoBrightness() {
-        if (!autoRunning && autoListener == null) return;
-        autoRunning = false;
-        autoHandler.removeCallbacks(autoTicker);
-        try {
-            if (autoSensorManager != null && autoListener != null) {
-                autoSensorManager.unregisterListener(autoListener);
-            }
-        } catch (Exception ignored) {
-        }
-        autoListener = null;
-        autoSensorManager = null;
-        autoTarget = -1f;
-        autoCurrent = -1f;
-        autoSmoothedLux = -1f;
-        autoLastTickMs = 0L;
-        lastAutoApplied = -1;
-    }
-
-    private void autoTick() {
-        if (!autoRunning) return;
-        if (aodActive || sleepApplied) {
-            autoLastTickMs = System.currentTimeMillis();
-            return;
-        }
-        if (autoCurrent < 0f) autoCurrent = systemBrightness();
-        if (autoTarget < 0f) autoTarget = autoCurrent;
-        long now = System.currentTimeMillis();
-        if (autoLastTickMs == 0L) autoLastTickMs = now;
-        float dt = Math.max(0.01f, Math.min(0.5f, (now - autoLastTickMs) / 1000f));
-        autoLastTickMs = now;
-        float diff = autoTarget - autoCurrent;
-        if (Math.abs(diff) < 0.35f) {
-            autoCurrent = autoTarget;
-        } else {
-            // Faster attack when ambient light increases, gentler release when it drops.
-            float tau = diff > 0f ? 0.35f : 0.85f;
-            float alpha = 1f - (float) Math.exp(-dt / tau);
-            autoCurrent += diff * alpha;
-        }
-        int level = Math.max(0, Math.min(255, Math.round(autoCurrent)));
-        if (level != lastAutoApplied) {
-            lastAutoApplied = level;
-            applyWindowBrightnessValue(level);
-        }
-    }
-
     private void applyEffectiveBrightness(JSONObject o) {
         if (aodActive) {
             applyWindowBrightnessValue(AOD_BRIGHTNESS);
@@ -479,11 +359,6 @@ public final class DisplayService {
         }
         if (sleepApplied) {
             applyWindowBrightnessValue(SLEEP_BRIGHTNESS);
-            return;
-        }
-        if (autoRunning) {
-            int level = autoCurrent >= 0f ? Math.round(autoCurrent) : o.optInt("brightness", systemBrightness());
-            applyWindowBrightnessValue(level);
             return;
         }
         if (canWriteSystem()) {
@@ -522,17 +397,6 @@ public final class DisplayService {
 
     public void applyInitial(MainActivity activity) {
         JSONObject o = loadDisplaySettings();
-        if (o.optBoolean("autoBrightness", false) && hasLightSensor()) {
-            if (!startAutoBrightness(o) && canWriteSystem()) {
-                try {
-                    Settings.System.putInt(context.getContentResolver(),
-                            Settings.System.SCREEN_BRIGHTNESS_MODE, Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL);
-                } catch (Exception ignored) {
-                }
-            }
-        } else {
-            stopAutoBrightness();
-        }
         updateSleepState(o);
         startSleepTicker();
     }
@@ -541,20 +405,14 @@ public final class DisplayService {
         JSONObject o = loadDisplaySettings();
         boolean hasLight = hasLightSensor();
         boolean canWrite = canWriteSystem();
-        boolean autoOn = o.optBoolean("autoBrightness", false) && hasLight;
-        int level;
-        if (autoOn) {
-            level = autoRunning && autoCurrent >= 0f ? Math.round(autoCurrent)
-                    : (canWrite ? systemBrightness() : o.optInt("brightness", systemBrightness()));
-        } else {
-            level = canWrite ? systemBrightness() : o.optInt("brightness", systemBrightness());
-        }
+        int mode = systemMode();
+        int level = canWrite ? systemBrightness() : o.optInt("brightness", systemBrightness());
         JSONObject result = new JSONObject();
         JSONObject b = new JSONObject();
         b.put("level", level);
-        b.put("mode", autoOn ? "auto" : "manual");
+        b.put("mode", (mode == 1 && hasLight) ? "auto" : "manual");
         b.put("hasLightSensor", hasLight);
-        b.put("autoSupported", hasLight);
+        b.put("autoSupported", hasLight && canWrite);
         b.put("canWriteSystem", canWrite);
         result.put("brightness", b);
         result.put("timeoutMs", o.optLong("timeoutMs", 60000L));
@@ -575,14 +433,6 @@ public final class DisplayService {
             if (args.has("brightness")) {
                 int level = args.optInt("brightness", -1);
                 if (level < 0 || level > 255) return error("PAD-DSP-003", "level must be 0..255", false);
-                if (o.optBoolean("autoBrightness", false) || autoRunning) {
-                    o.put("autoBrightness", false);
-                    stopAutoBrightness();
-                    if (canWriteSystem()) {
-                        Settings.System.putInt(context.getContentResolver(),
-                                Settings.System.SCREEN_BRIGHTNESS_MODE, Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL);
-                    }
-                }
                 o.put("brightness", level);
                 if (canWriteSystem()) {
                     Settings.System.putInt(context.getContentResolver(),
@@ -596,32 +446,14 @@ public final class DisplayService {
                 if (on && !hasLightSensor()) {
                     return error("PAD-DSP-006", "auto brightness unsupported: no ambient light sensor", false);
                 }
-                if (on) {
-                    o.put("autoBrightness", true);
-                    if (canWriteSystem()) {
-                        Settings.System.putInt(context.getContentResolver(),
-                                Settings.System.SCREEN_BRIGHTNESS_MODE, Settings.System.SCREEN_BRIGHTNESS_MODE_AUTOMATIC);
-                    }
-                    if (!startAutoBrightness(o)) {
-                        o.put("autoBrightness", false);
-                        return error("PAD-DSP-006", "auto brightness sensor unavailable", false);
-                    }
-                    publishBrightness("user", "system", Math.round(autoCurrent), "auto", "user");
-                } else {
-                    // Keep the current auto level as the new manual level to avoid a brightness jump.
-                    int manualLevel = (autoRunning && autoCurrent >= 0f)
-                            ? Math.max(0, Math.min(255, Math.round(autoCurrent)))
-                            : o.optInt("brightness", systemBrightness());
-                    o.put("autoBrightness", false);
-                    o.put("brightness", manualLevel);
-                    stopAutoBrightness();
-                    if (canWriteSystem()) {
-                        Settings.System.putInt(context.getContentResolver(),
-                                Settings.System.SCREEN_BRIGHTNESS_MODE, Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL);
-                        Settings.System.putInt(context.getContentResolver(), Settings.System.SCREEN_BRIGHTNESS, manualLevel);
-                    }
-                    publishBrightness("user", "system", manualLevel, "manual", "user");
+                if (!canWriteSystem()) return error("PAD-DSP-007", "WRITE_SETTINGS permission required", true);
+                Settings.System.putInt(context.getContentResolver(), Settings.System.SCREEN_BRIGHTNESS_MODE,
+                        on ? Settings.System.SCREEN_BRIGHTNESS_MODE_AUTOMATIC : Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL);
+                if (!on) {
+                    Settings.System.putInt(context.getContentResolver(), Settings.System.SCREEN_BRIGHTNESS,
+                            o.optInt("brightness", systemBrightness()));
                 }
+                publishBrightness("user", "system", systemBrightness(), on ? "auto" : "manual", "user");
             }
             if (args.has("timeoutMs")) {
                 long t = args.optLong("timeoutMs", 60000L);
@@ -920,6 +752,5 @@ public final class DisplayService {
         windowLevels.clear();
         tickerStarted = false;
         settingsHandler.removeCallbacks(sleepTicker);
-        stopAutoBrightness();
     }
 }
