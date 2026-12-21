@@ -104,7 +104,7 @@ app_services = [strip_tools(s) for s in app_services]
 # Remove app's uses-sdk if present, add package/version/uses-sdk
 app = re.sub(r'\s*<uses-sdk\b[^>]*/>', '', app)
 app = app.replace('<manifest xmlns:android="http://schemas.android.com/apk/res/android">',
-                  '<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.paddesk.app" android:versionCode="14" android:versionName="0.10.0">\n\n    <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="34" />', 1)
+                  '<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.paddesk.app" android:versionCode="15" android:versionName="0.10.1">\n\n    <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="34" />', 1)
 # Merge permissions/features before <application
 extra = '\n'.join('    ' + p.strip() for p in perms + features)
 app = app.replace('<application', extra + '\n\n    <application', 1)

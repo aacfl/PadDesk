@@ -229,7 +229,7 @@ discovered → validating → installed → disabled/enabled
 框架 Shell 新增「设置」入口，首个设置为「屏幕亮度」，用于解决旧平板长期常亮耗电问题；设置状态保存在 `files/framework/display.json`，通过本地接口 `/api/display/settings`（GET/POST）、`/api/display/write-settings`、`/api/display/idle` 由 Shell 管理。
 
 - **手动调节**：滑块 0–255 调整系统亮度（`Settings.System.SCREEN_BRIGHTNESS`，需 `WRITE_SETTINGS`）；无写入权限时降级为当前窗口亮度覆盖。
-- **自动亮度**：切换系统 `SCREEN_BRIGHTNESS_MODE`；必须同时存在环境光传感器且已授予 `WRITE_SETTINGS`，否则返回 `PAD-DSP-006` / `PAD-DSP-007`，不伪造自动亮度。
+- **自动亮度**：由框架读取环境光传感器实时平滑调节（0.10.1 优化）：约 20Hz 节流插值、变亮快/变暗慢的非对称时间常数（0.35s / 0.85s）、对数感知亮度曲线与指数平滑环境光，避免原系统自动亮度反应慢和跳变；同时同步系统 `SCREEN_BRIGHTNESS_MODE`（有 `WRITE_SETTINGS` 时），无传感器返回 `PAD-DSP-006`，不伪造自动亮度。自动亮度状态持久化在 `display.json`。
 - **息屏时间**：写入 `Settings.System.SCREEN_OFF_TIMEOUT`（15 秒～30 分钟）；选择「永不」由框架通过 `FLAG_KEEP_SCREEN_ON` 保持常亮。框架启动时不再无条件常亮，默认遵循系统息屏时间。
 - **睡眠模式**：开关 + 开始/结束时间（默认 22:00–07:00，支持跨午夜）；时段内自动降到最低亮度、释放常亮并按 15 秒允许息屏，时段结束后恢复用户亮度与息屏设置；框架每 15 秒检查一次并立即响应设置变更。
 - **息屏显示**：开关 +「立即进入」；开启后框架保持唤醒，Shell 按 `/api/display/idle` 的触摸空闲时长在达到息屏时间后显示黑底低亮度时钟，轻触任意位置退出并恢复亮度。受 Android 7.1 非 root 限制，本机不是硬件级 AOD，屏幕背光仍点亮，仅作为低亮度桌面时钟模式。

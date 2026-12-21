@@ -1410,25 +1410,12 @@
     const autoControl = netEl("div", "settings-inline");
     if (!b.hasLightSensor) {
       autoControl.appendChild(netEl("span", "settings-hint", "本机没有环境光传感器"));
-    } else if (!b.canWriteSystem) {
-      autoControl.appendChild(netEl("span", "settings-hint", "需要系统设置写入权限"));
-      const grantBtn = netEl("button", "ghost-btn", "去授权");
-      grantBtn.type = "button";
-      grantBtn.addEventListener("click", async () => {
-        try {
-          const r = await apiPost("/api/display/write-settings", {});
-          if (!r || r.ok === false) toast("无法打开授权页：" + errorMessage(r));
-        } catch (err) {
-          toast("无法打开授权页：" + err.message);
-        }
-      });
-      autoControl.appendChild(grantBtn);
     }
-    const autoToggle = settingsToggle(b.mode === "auto", !b.autoSupported, (checked) => {
+    const autoToggle = settingsToggle(b.mode === "auto", !b.hasLightSensor, (checked) => {
       saveDisplaySettings({ autoBrightness: checked }, checked ? "已开启自动亮度" : "已切换为手动亮度");
     });
     autoControl.appendChild(autoToggle);
-    card.appendChild(settingsRow("自动亮度", "根据环境光传感器自动调整系统亮度", autoControl));
+    card.appendChild(settingsRow("自动亮度", "根据环境光传感器实时平滑调整屏幕亮度", autoControl));
 
     // 3. Screen timeout
     const timeoutValue = d.keepAwake ? -1 : Number(d.timeoutMs || 60000);
@@ -1487,7 +1474,7 @@
 
     box.appendChild(card);
     box.appendChild(netEl("div", "settings-note",
-      "说明：修改系统亮度、自动亮度和息屏时间需要“修改系统设置”权限；睡眠模式与息屏显示由框架自身控制。"));
+      "说明：修改系统亮度与息屏时间需要“修改系统设置”权限；自动亮度由框架读取环境光传感器平滑调节，睡眠模式与息屏显示由框架自身控制。"));
   }
 
   async function loadDisplaySettings(forceRender) {
