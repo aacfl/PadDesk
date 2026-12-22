@@ -298,7 +298,7 @@
           </ul>
         </div>
         <div class="card">
-          <h3>主页小部件模式 <span class="tag ok">0.12.0 16×8 自由网格</span></h3>
+          <h3>主页小部件模式 <span class="tag ok">0.13.0 编辑模式</span></h3>
           <ul>
             <li><code>ui.defaultMode="widget"</code> + <code>ui.widget { w, h, expandable, refresh }</code>，仅 web 模块可用</li>
             <li>Shell 主页为 16 列 × 8 行单页网格：w 1–16、h 1–8，左上 4×2 内置时间日期小部件，第 1 行第 16 列保留给在线/菜单，按 order 行优先首次适配，溢出保留为卡片，不翻页</li>
@@ -306,6 +306,7 @@
             <li>支持“展开”全屏、<code>PadDesk.home()</code> 双语义、<code>PadDesk.visibility</code> 可见性通知</li>
             <li>按需自动重载（最小 10 秒、仅可见时触发）；多 iframe RPC 按来源窗口路由</li>
             <li>未声明小部件返回 <code>PAD-MOD-010</code>；真机验证多小部件隔离与超限回退</li>
+            <li>0.13.0 桌面编辑：长按网格空白/标题栏显示 8×16 虚线网格，拖动移动小部件并吸附，布局持久化与重置</li>
           </ul>
         </div>
         <div class="card">

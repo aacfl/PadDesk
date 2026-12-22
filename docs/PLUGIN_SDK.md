@@ -201,6 +201,7 @@ interface IPadDeskPluginCallback {
 - 网格放置：按清单 `order` 升序、行优先首次适配；`8×4` 等于半屏（与原 2×2 小部件视觉一致），`16×2` 占满整行；高度超过 2 行的小部件从内置时间小部件下方（第 3 行）开始放置，高度 1–2 行的小部件可使用第 1 行其余 11 列；放不下的小部件保留为普通卡片。
 - 小部件与全屏模块使用同一隔离来源与 `PadDesk` Bridge；`PadDesk.home()` 在小部件中展开全屏，在全屏中返回首页；`PadDesk.visibility.on(handler)` / `PadDesk.visibility.isVisible()` 感知是否被其他页面遮挡。
 - Shell 小部件区固定 16 列 × 8 行单页展示，不横向滚动或翻页；左上 4×2 为框架内置时间日期小部件，第 1 行第 16 列保留给右上角在线/菜单；空间不足或非 `web` 模块仍以普通卡片展示。`/api/open?id=<id>&mode=widget` 用于获取小部件入口，未声明时返回 `PAD-MOD-010`。
+- 桌面编辑：0.13.0 起用户可长按网格空白或小部件标题栏进入编辑模式，显示 8×16 虚线网格并拖动移动小部件位置，位置按模块 ID 保存在 Shell 本地存储；菜单「重置小部件布局」可恢复自动排布。
 - 本机校验：`tools/paddesk-tool validate <模块目录>` 会检查 `ui.defaultMode`、`ui.widget` 字段与 web 类型限制。
 
 ### 3.3 版本与完整性

@@ -19,7 +19,20 @@
   const GRID_ROWS = 8;
   const BUILTIN_WIDGETS = [{ w: 4, h: 2, r: 0, c: 0 }];
   const RESERVED_CELLS = [{ r: 0, c: 15 }];
+  const LAYOUT_KEY = "paddesk.widgetLayout.v1";
+  const LONG_PRESS_MS = 550;
   const widgetEntries = new Map();
+  let editMode = false;
+  let dragState = null;
+  let longPressTimer = null;
+  let longPressStart = null;
+  const guidesEl = document.createElement("div");
+  guidesEl.className = "widget-guides hidden";
+  widgetsEl.appendChild(guidesEl);
+  const dragLayerEl = document.createElement("div");
+  dragLayerEl.className = "widget-drag-layer hidden";
+  widgetsEl.appendChild(dragLayerEl);
+  let dropTargetEl = null;
   const toastEl = $("toast");
   let toastTimer = null;
   let currentModule = null;
@@ -220,6 +233,7 @@
   function applyWidgetConfig(entry, item, placement) {
     const cfg = widgetConfig(item);
     if (placement) {
+      entry.position = { r: placement.r, c: placement.c };
       entry.wrap.style.gridRow = (placement.r + 1) + " / span " + cfg.h;
       entry.wrap.style.gridColumn = (placement.c + 1) + " / span " + cfg.w;
     }
@@ -240,7 +254,8 @@
 
   function createWidget(item, placement) {
     const wrap = document.createElement("div");
-    wrap.className = "widget-card";
+    wrap.className = "widget-card module-widget";
+    wrap.dataset.widgetId = item.id;
     const head = document.createElement("div");
     head.className = "widget-head";
     const title = document.createElement("div");
@@ -293,7 +308,44 @@
     serviceRegistered.delete(id);
   }
 
-  function placeWidgets(candidates) {
+  function loadSavedLayout() {
+    try {
+      const raw = localStorage.getItem(LAYOUT_KEY);
+      if (!raw) return {};
+      const data = JSON.parse(raw);
+      if (!data || data.version !== 1 || !data.positions || typeof data.positions !== "object") return {};
+      return data.positions;
+    } catch (err) {
+      return {};
+    }
+  }
+
+  function saveSavedLayout(positions) {
+    try {
+      localStorage.setItem(LAYOUT_KEY, JSON.stringify({ version: 1, positions }));
+    } catch (err) {
+      // ignore storage errors
+    }
+  }
+
+  function markRect(used, r, c, w, h) {
+    for (let rr = r; rr < r + h; rr++) {
+      for (let cc = c; cc < c + w; cc++) used[rr][cc] = true;
+    }
+  }
+
+  function rectFree(used, r, c, w, h) {
+    if (!Number.isInteger(r) || !Number.isInteger(c)) return false;
+    if (r < 0 || c < 0 || r + h > GRID_ROWS || c + w > GRID_COLS) return false;
+    for (let rr = r; rr < r + h; rr++) {
+      for (let cc = c; cc < c + w; cc++) {
+        if (used[rr][cc]) return false;
+      }
+    }
+    return true;
+  }
+
+  function baseOccupancy() {
     const used = Array.from({ length: GRID_ROWS }, () => new Array(GRID_COLS).fill(false));
     RESERVED_CELLS.forEach((cell) => {
       if (cell.r >= 0 && cell.r < GRID_ROWS && cell.c >= 0 && cell.c < GRID_COLS) used[cell.r][cell.c] = true;
@@ -303,35 +355,256 @@
         for (let c = b.c; c < Math.min(GRID_COLS, b.c + b.w); c++) used[r][c] = true;
       }
     });
+    return used;
+  }
+
+  function occupancyExcept(excludeId) {
+    const used = baseOccupancy();
+    widgetEntries.forEach((entry, id) => {
+      if (id === excludeId || !entry.position) return;
+      const cfg = widgetConfig(entry.item);
+      markRect(used, entry.position.r, entry.position.c, cfg.w, cfg.h);
+    });
+    return used;
+  }
+
+  function placeWidgets(candidates) {
+    const used = baseOccupancy();
     const builtinBottom = BUILTIN_WIDGETS.reduce((m, b) => Math.max(m, b.r + b.h), 0);
+    const saved = loadSavedLayout();
     const placed = [];
     const skipped = [];
+    const pending = [];
     candidates.forEach((item) => {
+      const cfg = widgetConfig(item);
+      const sp = saved[item.id];
+      if (sp && rectFree(used, Number(sp.r), Number(sp.c), cfg.w, cfg.h)) {
+        markRect(used, sp.r, sp.c, cfg.w, cfg.h);
+        placed.push({ item, cfg, r: sp.r, c: sp.c });
+      } else {
+        pending.push(item);
+      }
+    });
+    pending.forEach((item) => {
       const cfg = widgetConfig(item);
       const startRow = cfg.h > 2 ? Math.min(builtinBottom, GRID_ROWS) : 0;
       let pos = null;
       for (let r = startRow; r <= GRID_ROWS - cfg.h && !pos; r++) {
         for (let c = 0; c <= GRID_COLS - cfg.w; c++) {
-          let fits = true;
-          for (let rr = r; rr < r + cfg.h && fits; rr++) {
-            for (let cc = c; cc < c + cfg.w; cc++) {
-              if (used[rr][cc]) { fits = false; break; }
-            }
-          }
-          if (fits) { pos = { r, c }; break; }
+          if (rectFree(used, r, c, cfg.w, cfg.h)) { pos = { r, c }; break; }
         }
       }
       if (!pos) {
         skipped.push(item);
         return;
       }
-      for (let rr = pos.r; rr < pos.r + cfg.h; rr++) {
-        for (let cc = pos.c; cc < pos.c + cfg.w; cc++) used[rr][cc] = true;
-      }
+      markRect(used, pos.r, pos.c, cfg.w, cfg.h);
       placed.push({ item, cfg, r: pos.r, c: pos.c });
     });
     return { placed, skipped };
   }
+
+  function buildGuides() {
+    if (guidesEl.childElementCount) return;
+    for (let r = 0; r < GRID_ROWS; r++) {
+      for (let c = 0; c < GRID_COLS; c++) {
+        const cell = document.createElement("div");
+        const reserved = RESERVED_CELLS.some((x) => x.r === r && x.c === c);
+        cell.className = "guide-cell" + (reserved ? " reserved" : "");
+        guidesEl.appendChild(cell);
+      }
+    }
+    dropTargetEl = document.createElement("div");
+    dropTargetEl.className = "drop-target hidden";
+    guidesEl.appendChild(dropTargetEl);
+  }
+
+  function cancelLongPress() {
+    if (longPressTimer) clearTimeout(longPressTimer);
+    longPressTimer = null;
+    longPressStart = null;
+  }
+
+  function enterEditMode() {
+    if (editMode) return;
+    editMode = true;
+    buildGuides();
+    guidesEl.classList.remove("hidden");
+    dragLayerEl.classList.remove("hidden");
+    widgetsEl.classList.add("editing");
+    $("edit-done").classList.remove("hidden");
+    toast("拖动小部件调整位置，点击「完成」退出");
+  }
+
+  function exitEditMode() {
+    if (!editMode) return;
+    cancelDrag();
+    editMode = false;
+    guidesEl.classList.add("hidden");
+    dragLayerEl.classList.add("hidden");
+    widgetsEl.classList.remove("editing");
+    $("edit-done").classList.add("hidden");
+  }
+
+  function widgetAtPoint(clientX, clientY) {
+    for (const entry of widgetEntries.values()) {
+      const rect = entry.wrap.getBoundingClientRect();
+      if (clientX >= rect.left && clientX <= rect.right && clientY >= rect.top && clientY <= rect.bottom) {
+        return entry;
+      }
+    }
+    return null;
+  }
+
+  function gridMetrics() {
+    const rect = widgetsEl.getBoundingClientRect();
+    const cs = getComputedStyle(widgetsEl);
+    const padL = parseFloat(cs.paddingLeft) || 0;
+    const padT = parseFloat(cs.paddingTop) || 0;
+    const padR = parseFloat(cs.paddingRight) || 0;
+    const padB = parseFloat(cs.paddingBottom) || 0;
+    const gap = parseFloat(cs.columnGap) || 12;
+    const innerW = rect.width - padL - padR;
+    const innerH = rect.height - padT - padB;
+    const colW = (innerW - gap * (GRID_COLS - 1)) / GRID_COLS;
+    const rowH = (innerH - gap * (GRID_ROWS - 1)) / GRID_ROWS;
+    return { padL, padT, gap, colW, rowH };
+  }
+
+  function updateDropTarget() {
+    if (!dragState || !dropTargetEl) return;
+    const { r, c, cfg, valid } = dragState;
+    dropTargetEl.classList.remove("hidden");
+    dropTargetEl.classList.toggle("invalid", !valid);
+    dropTargetEl.style.gridRow = (r + 1) + " / span " + cfg.h;
+    dropTargetEl.style.gridColumn = (c + 1) + " / span " + cfg.w;
+  }
+
+  function startDrag(entry, ev) {
+    if (!entry || !entry.position) return;
+    const cfg = widgetConfig(entry.item);
+    dragState = {
+      entry, cfg, pointerId: ev.pointerId,
+      startX: ev.clientX, startY: ev.clientY,
+      r0: entry.position.r, c0: entry.position.c,
+      r: entry.position.r, c: entry.position.c,
+      valid: true, moved: false,
+      metrics: gridMetrics(),
+      used: occupancyExcept(entry.item.id)
+    };
+    entry.wrap.classList.add("dragging");
+    updateDropTarget();
+  }
+
+  function dragMoveTo(clientX, clientY) {
+    if (!dragState) return;
+    const dx = clientX - dragState.startX;
+    const dy = clientY - dragState.startY;
+    if (Math.abs(dx) > 4 || Math.abs(dy) > 4) dragState.moved = true;
+    dragState.entry.wrap.style.transform = "translate3d(" + dx + "px," + dy + "px,0)";
+    const m = dragState.metrics;
+    const left = m.padL + dragState.c0 * (m.colW + m.gap) + dx;
+    const top = m.padT + dragState.r0 * (m.rowH + m.gap) + dy;
+    let c = Math.round((left - m.padL) / (m.colW + m.gap));
+    let r = Math.round((top - m.padT) / (m.rowH + m.gap));
+    c = Math.max(0, Math.min(GRID_COLS - dragState.cfg.w, c));
+    r = Math.max(0, Math.min(GRID_ROWS - dragState.cfg.h, r));
+    dragState.r = r;
+    dragState.c = c;
+    dragState.valid = rectFree(dragState.used, r, c, dragState.cfg.w, dragState.cfg.h);
+    updateDropTarget();
+  }
+
+  function onDragMove(ev) {
+    if (!dragState || ev.pointerId !== dragState.pointerId) return;
+    if (ev.cancelable) ev.preventDefault();
+    dragMoveTo(ev.clientX, ev.clientY);
+  }
+
+  function onTouchMove(ev) {
+    if (!dragState) return;
+    const t = ev.touches && ev.touches[0];
+    if (!t) return;
+    if (ev.cancelable) ev.preventDefault();
+    dragMoveTo(t.clientX, t.clientY);
+  }
+
+  function cancelDrag() {
+    if (!dragState) return;
+    const wrap = dragState.entry.wrap;
+    dragState = null;
+    wrap.classList.remove("dragging");
+    wrap.style.transform = "";
+    if (dropTargetEl) dropTargetEl.classList.add("hidden");
+  }
+
+  function finishDrag() {
+    const ds = dragState;
+    if (!ds) return;
+    dragState = null;
+    const wrap = ds.entry.wrap;
+    wrap.classList.remove("dragging");
+    wrap.style.transform = "";
+    if (dropTargetEl) dropTargetEl.classList.add("hidden");
+    if (ds.moved && ds.valid) {
+      const saved = loadSavedLayout();
+      saved[ds.entry.item.id] = { r: ds.r, c: ds.c };
+      saveSavedLayout(saved);
+      renderWidgets(moduleList);
+      toast("已保存小部件位置");
+    }
+  }
+
+  function onDragEnd(ev) {
+    if (!dragState) return;
+    if (ev && ev.pointerId !== undefined && ev.pointerId !== dragState.pointerId) return;
+    finishDrag();
+  }
+
+  function onTouchEnd() {
+    if (!dragState) return;
+    finishDrag();
+  }
+
+  dragLayerEl.addEventListener("pointerdown", (e) => {
+    if (!editMode) return;
+    const entry = widgetAtPoint(e.clientX, e.clientY);
+    if (!entry) return;
+    if (e.cancelable) e.preventDefault();
+    cancelLongPress();
+    startDrag(entry, e);
+  });
+  widgetsEl.addEventListener("pointerdown", (e) => {
+    if (editMode) return;
+    const card = e.target.closest(".widget-card");
+    if (card && card.classList.contains("module-widget")) {
+      if (!e.target.closest(".widget-head") || e.target.closest(".widget-expand")) return;
+    }
+    longPressStart = { x: e.clientX, y: e.clientY };
+    longPressTimer = setTimeout(() => {
+      longPressTimer = null;
+      longPressStart = null;
+      enterEditMode();
+    }, LONG_PRESS_MS);
+  });
+  widgetsEl.addEventListener("pointermove", (e) => {
+    if (!longPressTimer || !longPressStart) return;
+    if (Math.hypot(e.clientX - longPressStart.x, e.clientY - longPressStart.y) > 10) cancelLongPress();
+  });
+  widgetsEl.addEventListener("touchmove", (e) => {
+    if (!longPressTimer || !longPressStart) return;
+    const t = e.touches && e.touches[0];
+    if (t && Math.hypot(t.clientX - longPressStart.x, t.clientY - longPressStart.y) > 10) cancelLongPress();
+  }, { passive: true });
+  widgetsEl.addEventListener("pointerup", cancelLongPress);
+  widgetsEl.addEventListener("pointercancel", cancelLongPress);
+  widgetsEl.addEventListener("pointerleave", cancelLongPress);
+  window.addEventListener("pointermove", onDragMove, { passive: false });
+  window.addEventListener("pointerup", onDragEnd);
+  window.addEventListener("pointercancel", onDragEnd);
+  window.addEventListener("touchmove", onTouchMove, { passive: false });
+  window.addEventListener("touchend", onTouchEnd);
+  window.addEventListener("touchcancel", onTouchEnd);
 
   function renderWidgets(list) {
     const candidates = list.filter(isWidgetModule).slice().sort((a, b) => {
@@ -1658,6 +1931,12 @@
 
   const menuBtn = $("menu-btn");
   const topMenu = $("top-menu");
+  $("edit-done").addEventListener("click", exitEditMode);
+  $("reset-widgets").addEventListener("click", () => {
+    try { localStorage.removeItem(LAYOUT_KEY); } catch (err) {}
+    renderWidgets(moduleList);
+    toast("已重置小部件布局");
+  });
   function closeMenu() {
     topMenu.classList.add("hidden");
   }
