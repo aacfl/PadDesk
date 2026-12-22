@@ -11,30 +11,31 @@
   <div class="bg-glow glow-b"></div>
 
   <div id="home" class="home">
-    <header class="topbar">
-      <div class="clock">
-        <div id="top-time" class="top-time">--:--</div>
-        <div id="top-date" class="top-date">----</div>
-      </div>
-      <div class="top-right">
-        <div id="status-pill" class="pill">初始化</div>
-        <div class="menu-wrap">
-          <button id="menu-btn" class="ghost-btn menu-btn" type="button" aria-label="菜单">菜单</button>
-          <div id="top-menu" class="top-menu hidden">
-            <button id="refresh" class="menu-item" type="button">刷新</button>
-            <button id="settings-btn" class="menu-item" type="button">设置</button>
-            <button id="network-btn" class="menu-item" type="button">局域网</button>
-            <button id="plugins-btn" class="menu-item" type="button">插件</button>
-            <button id="diag" class="menu-item" type="button">诊断</button>
-          </div>
+    <div class="top-actions">
+      <div id="status-pill" class="pill">初始化</div>
+      <div class="menu-wrap">
+        <button id="menu-btn" class="ghost-btn menu-btn" type="button" aria-label="菜单">菜单</button>
+        <div id="top-menu" class="top-menu hidden">
+          <button id="refresh" class="menu-item" type="button">刷新</button>
+          <button id="settings-btn" class="menu-item" type="button">设置</button>
+          <button id="network-btn" class="menu-item" type="button">局域网</button>
+          <button id="plugins-btn" class="menu-item" type="button">插件</button>
+          <button id="diag" class="menu-item" type="button">诊断</button>
         </div>
       </div>
-    </header>
+    </div>
 
     <main class="content">
       <section id="widgets-section" class="widgets-section hidden">
         <div id="widget-count" class="widget-overflow hidden"></div>
-        <div id="widgets" class="widgets-grid"></div>
+        <div id="widgets" class="widgets-grid">
+          <div class="widget-card widget-clock" style="grid-column: 1 / span 16; grid-row: 1 / span 2;">
+            <div class="clock">
+              <div id="top-time" class="top-time">--:--</div>
+              <div id="top-date" class="top-date">----</div>
+            </div>
+          </div>
+        </div>
       </section>
 
       <div id="modules" class="grid"></div>

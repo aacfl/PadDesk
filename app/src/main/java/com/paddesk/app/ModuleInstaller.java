@@ -567,7 +567,7 @@ public final class ModuleInstaller {
                 }
                 if (w.has("h")) {
                     int v = w.optInt("h", -1);
-                    if (v < 1 || v > 4) throw new DeployException("PAD-MOD-002", "ui.widget.h must be 1..4", false);
+                    if (v < 1 || v > 8) throw new DeployException("PAD-MOD-002", "ui.widget.h must be 1..8", false);
                 }
                 if (w.has("expandable") && !(w.opt("expandable") instanceof Boolean)) {
                     throw new DeployException("PAD-MOD-002", "ui.widget.expandable must be boolean", false);

@@ -153,21 +153,21 @@
         "widget": {
           "type": "object",
           "additionalProperties": false,
-          "description": "主页小部件布局配置（4 行 × 16 列单页网格，0.11.0）；仅当 defaultMode 为 widget 且 type 为 web 时生效。",
+          "description": "主页小部件布局配置（16 列 × 8 行单页网格，0.12.0）；仅当 defaultMode 为 widget 且 type 为 web 时生效。",
           "properties": {
             "w": {
               "type": "integer",
               "minimum": 1,
               "maximum": 16,
               "default": 4,
-              "description": "占用列数（4×16 单页网格列，1–16，默认 4）。"
+              "description": "占用列数（16×8 单页网格列，1–16，默认 4）。"
             },
             "h": {
               "type": "integer",
               "minimum": 1,
-              "maximum": 4,
+              "maximum": 8,
               "default": 2,
-              "description": "占用行数（4×16 单页网格行，1–4，默认 2）。"
+              "description": "占用行数（16×8 单页网格行，1–8，默认 2）。"
             },
             "expandable": {
               "type": "boolean",

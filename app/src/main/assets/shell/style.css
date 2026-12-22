@@ -65,25 +65,32 @@ body {
   height: 100%;
   display: flex;
   flex-direction: column;
-  padding: 16px 24px 10px;
-  gap: 14px;
+  padding: 14px 24px 10px;
+  gap: 10px;
 }
 
-.topbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-}
-
-.top-right {
+.top-actions {
+  position: absolute;
+  top: 14px;
+  right: 24px;
+  z-index: 20;
   display: flex;
   align-items: center;
   gap: 10px;
 }
 
+.top-actions .ghost-btn {
+  padding: 8px 13px;
+  font-size: 13px;
+}
+
 .clock {
-  text-align: left;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  height: 100%;
+  padding: 0 20px;
 }
 
 .top-time {
@@ -95,15 +102,10 @@ body {
 }
 
 .top-date {
-  margin-top: 6px;
+  margin-top: 8px;
   font-size: 14px;
   color: var(--muted);
   letter-spacing: 0.5px;
-}
-
-.topbar .ghost-btn {
-  padding: 8px 13px;
-  font-size: 13px;
 }
 
 .menu-wrap {
@@ -162,7 +164,7 @@ body {
   min-height: 0;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 10px;
   overflow: hidden;
 }
 
@@ -216,7 +218,8 @@ body {
 }
 
 .grid {
-  flex: 1;
+  flex: none;
+  height: 134px;
   min-height: 0;
   display: flex;
   flex-direction: row;
@@ -224,14 +227,15 @@ body {
   gap: 12px;
   overflow-x: auto;
   overflow-y: hidden;
-  padding: 2px 2px 10px;
+  padding: 2px 2px 6px;
   -webkit-overflow-scrolling: touch;
   scroll-snap-type: x proximity;
   touch-action: pan-y;
 }
 
 .widgets-section {
-  flex: none;
+  flex: 1;
+  min-height: 0;
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -245,11 +249,17 @@ body {
 }
 
 .widgets-grid {
+  flex: 1;
+  min-height: 0;
   display: grid;
   grid-template-columns: repeat(16, minmax(0, 1fr));
-  grid-template-rows: repeat(4, 49px);
+  grid-template-rows: repeat(8, minmax(0, 1fr));
   gap: 12px;
-  padding: 2px 2px 8px;
+  padding: 2px 2px 4px;
+}
+
+.widget-clock {
+  overflow: hidden;
 }
 
 .widget-card {

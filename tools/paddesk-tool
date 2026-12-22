@@ -141,7 +141,7 @@ def validate_manifest(mod_dir, manifest):
                 if not isinstance(widget, dict):
                     errs.append(("PAD-MOD-002", "ui.widget must be an object"))
                 else:
-                    for key, hi in (("w", 16), ("h", 4)):
+                    for key, hi in (("w", 16), ("h", 8)):
                         if key in widget:
                             v = widget[key]
                             if not isinstance(v, int) or isinstance(v, bool) or not (1 <= v <= hi):

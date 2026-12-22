@@ -16,7 +16,8 @@
   const modulesPrev = $("modules-prev");
   const modulesNext = $("modules-next");
   const GRID_COLS = 16;
-  const GRID_ROWS = 4;
+  const GRID_ROWS = 8;
+  const BUILTIN_WIDGETS = [{ w: 16, h: 2 }];
   const widgetEntries = new Map();
   const toastEl = $("toast");
   let toastTimer = null;
@@ -293,6 +294,13 @@
 
   function placeWidgets(candidates) {
     const used = Array.from({ length: GRID_ROWS }, () => new Array(GRID_COLS).fill(false));
+    let topRow = 0;
+    BUILTIN_WIDGETS.forEach((b) => {
+      for (let r = topRow; r < Math.min(GRID_ROWS, topRow + b.h); r++) {
+        for (let c = 0; c < Math.min(GRID_COLS, b.w); c++) used[r][c] = true;
+      }
+      topRow += b.h;
+    });
     const placed = [];
     const skipped = [];
     candidates.forEach((item) => {
@@ -333,15 +341,9 @@
     Array.from(widgetEntries.keys()).forEach((id) => {
       if (!activeIds.has(id)) destroyWidget(id);
     });
-    if (!placed.length) {
-      widgetsSection.classList.add("hidden");
-      widgetCountEl.textContent = "";
-      widgetCountEl.classList.add("hidden");
-      return;
-    }
     widgetsSection.classList.remove("hidden");
     if (skipped.length) {
-      widgetCountEl.textContent = "超出 4×16 网格未显示 " + skipped.length + " 个，已保留为卡片";
+      widgetCountEl.textContent = "超出 16×8 网格未显示 " + skipped.length + " 个，已保留为卡片";
       widgetCountEl.classList.remove("hidden");
     } else {
       widgetCountEl.textContent = "";
