@@ -301,7 +301,7 @@
           <h3>主页小部件模式 <span class="tag ok">0.12.0 16×8 自由网格</span></h3>
           <ul>
             <li><code>ui.defaultMode="widget"</code> + <code>ui.widget { w, h, expandable, refresh }</code>，仅 web 模块可用</li>
-            <li>Shell 主页为 16 列 × 8 行单页网格：w 1–16、h 1–8，顶部 16×2 内置时间日期小部件，按 order 行优先首次适配，溢出保留为卡片，不翻页</li>
+            <li>Shell 主页为 16 列 × 8 行单页网格：w 1–16、h 1–8，左上 1×2 内置时间日期小部件，第 1 行第 16 列保留给在线/菜单，按 order 行优先首次适配，溢出保留为卡片，不翻页</li>
             <li>复用独立来源、令牌、CSP 与 Bridge；差异更新不重建已有 iframe</li>
             <li>支持“展开”全屏、<code>PadDesk.home()</code> 双语义、<code>PadDesk.visibility</code> 可见性通知</li>
             <li>按需自动重载（最小 10 秒、仅可见时触发）；多 iframe RPC 按来源窗口路由</li>

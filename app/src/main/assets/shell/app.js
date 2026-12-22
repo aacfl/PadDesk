@@ -17,7 +17,8 @@
   const modulesNext = $("modules-next");
   const GRID_COLS = 16;
   const GRID_ROWS = 8;
-  const BUILTIN_WIDGETS = [{ w: 16, h: 2 }];
+  const BUILTIN_WIDGETS = [{ w: 1, h: 2, r: 0, c: 0 }];
+  const RESERVED_CELLS = [{ r: 0, c: 15 }];
   const widgetEntries = new Map();
   const toastEl = $("toast");
   let toastTimer = null;
@@ -118,10 +119,11 @@
     const time = pad(now.getHours()) + ":" + pad(now.getMinutes());
     const week = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"][now.getDay()];
     const date = now.getFullYear() + "-" + pad(now.getMonth() + 1) + "-" + pad(now.getDate()) + " " + week;
+    const shortDate = pad(now.getMonth() + 1) + "-" + pad(now.getDate()) + " " + week;
     const timeEl = $("top-time");
     const dateEl = $("top-date");
     if (timeEl.textContent !== time) timeEl.textContent = time;
-    if (dateEl.textContent !== date) dateEl.textContent = date;
+    if (dateEl.textContent !== shortDate) dateEl.textContent = shortDate;
     if (aodActive) {
       const at = $("aod-time");
       const ad = $("aod-date");
@@ -294,19 +296,22 @@
 
   function placeWidgets(candidates) {
     const used = Array.from({ length: GRID_ROWS }, () => new Array(GRID_COLS).fill(false));
-    let topRow = 0;
-    BUILTIN_WIDGETS.forEach((b) => {
-      for (let r = topRow; r < Math.min(GRID_ROWS, topRow + b.h); r++) {
-        for (let c = 0; c < Math.min(GRID_COLS, b.w); c++) used[r][c] = true;
-      }
-      topRow += b.h;
+    RESERVED_CELLS.forEach((cell) => {
+      if (cell.r >= 0 && cell.r < GRID_ROWS && cell.c >= 0 && cell.c < GRID_COLS) used[cell.r][cell.c] = true;
     });
+    BUILTIN_WIDGETS.forEach((b) => {
+      for (let r = b.r; r < Math.min(GRID_ROWS, b.r + b.h); r++) {
+        for (let c = b.c; c < Math.min(GRID_COLS, b.c + b.w); c++) used[r][c] = true;
+      }
+    });
+    const builtinBottom = BUILTIN_WIDGETS.reduce((m, b) => Math.max(m, b.r + b.h), 0);
     const placed = [];
     const skipped = [];
     candidates.forEach((item) => {
       const cfg = widgetConfig(item);
+      const startRow = cfg.h > 2 ? Math.min(builtinBottom, GRID_ROWS) : 0;
       let pos = null;
-      for (let r = 0; r <= GRID_ROWS - cfg.h && !pos; r++) {
+      for (let r = startRow; r <= GRID_ROWS - cfg.h && !pos; r++) {
         for (let c = 0; c <= GRID_COLS - cfg.w; c++) {
           let fits = true;
           for (let rr = r; rr < r + cfg.h && fits; rr++) {

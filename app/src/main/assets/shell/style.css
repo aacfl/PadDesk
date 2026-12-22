@@ -87,25 +87,28 @@ body {
 .clock {
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
+  align-items: center;
   justify-content: center;
   height: 100%;
-  padding: 0 20px;
+  padding: 4px 4px;
+  text-align: center;
 }
 
 .top-time {
-  font-size: 56px;
+  font-size: 20px;
   font-weight: 700;
   line-height: 1;
   font-variant-numeric: tabular-nums;
-  letter-spacing: 1px;
+  letter-spacing: 0;
+  white-space: nowrap;
 }
 
 .top-date {
   margin-top: 8px;
-  font-size: 14px;
+  font-size: 9.5px;
   color: var(--muted);
-  letter-spacing: 0.5px;
+  letter-spacing: 0;
+  white-space: nowrap;
 }
 
 .menu-wrap {
