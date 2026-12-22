@@ -65,8 +65,8 @@ body {
   height: 100%;
   display: flex;
   flex-direction: column;
-  padding: 26px 28px 18px;
-  gap: 18px;
+  padding: 16px 24px 10px;
+  gap: 14px;
 }
 
 .topbar {
@@ -76,54 +76,18 @@ body {
   gap: 16px;
 }
 
-.brand {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-}
-
-.brand-mark {
-  width: 52px;
-  height: 52px;
-  border-radius: 16px;
-  display: grid;
-  place-items: center;
-  font-weight: 800;
-  font-size: 24px;
-  color: #051018;
-  background: linear-gradient(135deg, var(--accent), var(--accent-2));
-  box-shadow: 0 10px 30px rgba(77, 208, 225, 0.28);
-}
-
-.brand-name {
-  font-size: 26px;
-  font-weight: 700;
-  letter-spacing: 0.5px;
-}
-
-.brand-sub {
-  margin-top: 4px;
-  font-size: 13px;
-  color: var(--muted);
-}
-
-.topbar .ghost-btn {
-  padding: 8px 11px;
-  font-size: 13px;
-}
-
 .top-right {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
 }
 
 .clock {
-  text-align: right;
+  text-align: left;
 }
 
 .top-time {
-  font-size: 34px;
+  font-size: 56px;
   font-weight: 700;
   line-height: 1;
   font-variant-numeric: tabular-nums;
@@ -132,8 +96,49 @@ body {
 
 .top-date {
   margin-top: 6px;
-  font-size: 12px;
+  font-size: 14px;
   color: var(--muted);
+  letter-spacing: 0.5px;
+}
+
+.topbar .ghost-btn {
+  padding: 8px 13px;
+  font-size: 13px;
+}
+
+.menu-wrap {
+  position: relative;
+}
+
+.top-menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 8px);
+  z-index: 30;
+  min-width: 132px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px;
+  border-radius: 14px;
+  border: 1px solid var(--border);
+  background: var(--panel-strong);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.45);
+}
+
+.menu-item {
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font-size: 13px;
+  text-align: left;
+  padding: 9px 12px;
+  border-radius: 9px;
+  cursor: pointer;
+}
+
+.menu-item:active {
+  background: rgba(77, 208, 225, 0.16);
 }
 
 .ghost-btn, .back-btn {
@@ -157,7 +162,7 @@ body {
   min-height: 0;
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 12px;
   overflow: hidden;
 }
 
@@ -229,8 +234,14 @@ body {
   flex: none;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 6px;
   min-width: 0;
+}
+
+.widget-overflow {
+  font-size: 12px;
+  color: var(--muted);
+  padding: 0 2px;
 }
 
 .widgets-grid {
@@ -297,10 +308,10 @@ body {
   border-radius: var(--radius);
   border: 1px solid var(--border);
   background: rgba(18, 27, 45, 0.86);
-  padding: 8px 10px;
-  flex: 0 0 196px;
+  padding: 10px 12px;
+  flex: 0 0 208px;
   height: 100%;
-  max-height: 104px;
+  max-height: 124px;
   min-width: 0;
   min-height: 0;
   display: flex;
@@ -340,20 +351,20 @@ body {
 }
 
 .card-icon {
-  width: 24px;
-  height: 24px;
-  border-radius: 7px;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
   display: grid;
   place-items: center;
   font-weight: 700;
-  font-size: 11px;
+  font-size: 12px;
   color: #06151b;
   background: var(--card-accent, var(--accent));
   flex: none;
 }
 
 .card-tag {
-  font-size: 9.5px;
+  font-size: 10.5px;
   color: var(--muted);
   border: 1px solid var(--border);
   padding: 2px 6px;
@@ -363,7 +374,7 @@ body {
 
 .card-name {
   flex: none;
-  font-size: 13px;
+  font-size: 14.5px;
   line-height: 1.25;
   font-weight: 650;
   overflow: hidden;
@@ -374,7 +385,7 @@ body {
 .card-desc {
   flex: none;
   height: 1.3em;
-  font-size: 10.5px;
+  font-size: 11.5px;
   line-height: 1.3;
   color: var(--muted);
   overflow: hidden;
@@ -387,7 +398,7 @@ body {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  font-size: 10px;
+  font-size: 10.5px;
   line-height: 1.2;
   color: var(--muted);
 }
@@ -439,12 +450,31 @@ body {
 .footer {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-  font-size: 11.5px;
+  gap: 7px;
+  font-size: 11px;
   color: var(--muted);
   padding-top: 4px;
   border-top: 1px solid rgba(120, 180, 255, 0.1);
+}
+
+.footer-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 8px rgba(77, 208, 225, 0.7);
+  flex: none;
+}
+
+.footer .row-nav {
+  margin-left: auto;
+  gap: 4px;
+}
+
+.footer .row-btn {
+  padding: 1px 8px;
+  font-size: 14px;
+  border-radius: 7px;
 }
 
 .sep {
@@ -912,8 +942,6 @@ body {
 
 @media (max-width: 560px) {
   .home { padding: 18px 16px 12px; }
-  .top-time { font-size: 26px; }
-  .brand-name { font-size: 21px; }
-  .brand-sub { font-size: 11.5px; }
+  .top-time { font-size: 42px; }
   .card { flex-basis: 170px; }
 }

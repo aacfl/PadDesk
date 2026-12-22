@@ -336,11 +336,17 @@
     if (!placed.length) {
       widgetsSection.classList.add("hidden");
       widgetCountEl.textContent = "";
+      widgetCountEl.classList.add("hidden");
       return;
     }
     widgetsSection.classList.remove("hidden");
-    widgetCountEl.textContent = "共 " + candidates.length + " 个小部件"
-      + (skipped.length ? " · 超出 4×16 网格未显示 " + skipped.length + " 个，保留为卡片" : "");
+    if (skipped.length) {
+      widgetCountEl.textContent = "超出 4×16 网格未显示 " + skipped.length + " 个，已保留为卡片";
+      widgetCountEl.classList.remove("hidden");
+    } else {
+      widgetCountEl.textContent = "";
+      widgetCountEl.classList.add("hidden");
+    }
     placed.forEach(({ item, r, c }) => {
       let entry = widgetEntries.get(item.id);
       if (!entry) {
@@ -569,7 +575,7 @@
   function renderModules(list) {
     renderWidgets(list);
     modulesEl.innerHTML = "";
-    $("module-count").textContent = "共 " + list.length + " 个模块 · 点击卡片打开";
+    $("module-count").textContent = list.length + " 个模块";
     if (!list.length) {
       emptyEl.classList.remove("hidden");
       requestAnimationFrame(updateModulesNav);
@@ -656,7 +662,7 @@
       lastModulesJson = fingerprint;
       renderModules(list);
     } catch (err) {
-      $("module-count").textContent = "读取模块失败";
+      $("module-count").textContent = "模块读取失败";
       toast("读取模块失败：" + err.message);
     }
   }
@@ -665,8 +671,7 @@
     try {
       const s = await apiGet("/api/status");
       if (s && s.ok === false) throw new Error(errorMessage(s, "状态异常"));
-      $("engine-label").textContent = "渲染引擎：" + s.engine + " · 框架 " + s.frameworkVersion;
-      $("modules-path").textContent = "模块目录：" + s.modulesDir;
+      $("engine-label").textContent = "PadDesk " + s.frameworkVersion;
       $("empty-path").textContent = s.modulesDir;
       $("module-engine").textContent = s.engine;
       $("status-pill").textContent = "在线";
@@ -1644,6 +1649,21 @@
       $("diag-content").textContent = "诊断读取失败：" + err.message;
     }
   }
+
+  const menuBtn = $("menu-btn");
+  const topMenu = $("top-menu");
+  function closeMenu() {
+    topMenu.classList.add("hidden");
+  }
+  menuBtn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    topMenu.classList.toggle("hidden");
+  });
+  topMenu.addEventListener("click", (e) => {
+    e.stopPropagation();
+    if (e.target && e.target.closest && e.target.closest("button")) closeMenu();
+  });
+  document.addEventListener("click", () => closeMenu());
 
   $("back").addEventListener("click", closeModule);
   $("refresh").addEventListener("click", () => {

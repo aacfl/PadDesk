@@ -12,50 +12,30 @@
 
   <div id="home" class="home">
     <header class="topbar">
-      <div class="brand">
-        <div class="brand-mark">P</div>
-        <div>
-          <div class="brand-name">PadDesk</div>
-          <div class="brand-sub">平板模块框架 · 每个功能独立安装</div>
-        </div>
+      <div class="clock">
+        <div id="top-time" class="top-time">--:--</div>
+        <div id="top-date" class="top-date">----</div>
       </div>
       <div class="top-right">
-        <div class="clock">
-          <div id="top-time" class="top-time">--:--</div>
-          <div id="top-date" class="top-date">----</div>
+        <div id="status-pill" class="pill">初始化</div>
+        <div class="menu-wrap">
+          <button id="menu-btn" class="ghost-btn menu-btn" type="button" aria-label="菜单">菜单</button>
+          <div id="top-menu" class="top-menu hidden">
+            <button id="refresh" class="menu-item" type="button">刷新</button>
+            <button id="settings-btn" class="menu-item" type="button">设置</button>
+            <button id="network-btn" class="menu-item" type="button">局域网</button>
+            <button id="plugins-btn" class="menu-item" type="button">插件</button>
+            <button id="diag" class="menu-item" type="button">诊断</button>
+          </div>
         </div>
-        <button id="refresh" class="ghost-btn" type="button">刷新</button>
-        <button id="settings-btn" class="ghost-btn" type="button">设置</button>
-        <button id="network-btn" class="ghost-btn" type="button">局域网</button>
-        <button id="plugins-btn" class="ghost-btn" type="button">插件</button>
-        <button id="diag" class="ghost-btn" type="button">诊断</button>
       </div>
     </header>
 
     <main class="content">
       <section id="widgets-section" class="widgets-section hidden">
-        <div class="section-head">
-          <div>
-            <div class="section-title">小部件</div>
-            <div id="widget-count" class="section-sub">正在读取…</div>
-          </div>
-        </div>
+        <div id="widget-count" class="widget-overflow hidden"></div>
         <div id="widgets" class="widgets-grid"></div>
       </section>
-
-      <div class="section-head">
-        <div>
-          <div class="section-title">已安装模块</div>
-          <div id="module-count" class="section-sub">正在读取模块目录…</div>
-        </div>
-        <div class="head-right">
-          <div id="status-pill" class="pill">初始化</div>
-          <div id="modules-nav" class="row-nav hidden">
-            <button id="modules-prev" class="ghost-btn row-btn" type="button" aria-label="上一个模块">‹</button>
-            <button id="modules-next" class="ghost-btn row-btn" type="button" aria-label="下一个模块">›</button>
-          </div>
-        </div>
-      </div>
 
       <div id="modules" class="grid"></div>
 
@@ -67,9 +47,14 @@
     </main>
 
     <footer class="footer">
-      <span id="engine-label">渲染引擎：加载中</span>
+      <span class="footer-dot"></span>
+      <span id="engine-label">PadDesk</span>
       <span class="sep">·</span>
-      <span id="modules-path">模块目录：/sdcard/PadDesk/modules</span>
+      <span id="module-count">加载中</span>
+      <div id="modules-nav" class="row-nav hidden">
+        <button id="modules-prev" class="ghost-btn row-btn" type="button" aria-label="上一个模块">‹</button>
+        <button id="modules-next" class="ghost-btn row-btn" type="button" aria-label="下一个模块">›</button>
+      </div>
     </footer>
   </div>
 
