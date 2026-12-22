@@ -17,7 +17,7 @@
   const modulesNext = $("modules-next");
   const GRID_COLS = 16;
   const GRID_ROWS = 8;
-  const BUILTIN_WIDGETS = [{ w: 1, h: 2, r: 0, c: 0 }];
+  const BUILTIN_WIDGETS = [{ w: 4, h: 2, r: 0, c: 0 }];
   const RESERVED_CELLS = [{ r: 0, c: 15 }];
   const widgetEntries = new Map();
   const toastEl = $("toast");
@@ -119,11 +119,10 @@
     const time = pad(now.getHours()) + ":" + pad(now.getMinutes());
     const week = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"][now.getDay()];
     const date = now.getFullYear() + "-" + pad(now.getMonth() + 1) + "-" + pad(now.getDate()) + " " + week;
-    const shortDate = pad(now.getMonth() + 1) + "-" + pad(now.getDate()) + " " + week;
     const timeEl = $("top-time");
     const dateEl = $("top-date");
     if (timeEl.textContent !== time) timeEl.textContent = time;
-    if (dateEl.textContent !== shortDate) dateEl.textContent = shortDate;
+    if (dateEl.textContent !== date) dateEl.textContent = date;
     if (aodActive) {
       const at = $("aod-time");
       const ad = $("aod-date");
