@@ -1,0 +1,730 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PadDesk · 问题记录</title>
+<style>
+  :root {
+    --bg: #0b1020;
+    --bg2: #111a33;
+    --card: rgba(255, 255, 255, .045);
+    --card2: rgba(255, 255, 255, .07);
+    --line: rgba(255, 255, 255, .1);
+    --text: #e8eefc;
+    --muted: #9aa8c7;
+    --cyan: #4dd0e1;
+    --blue: #5b8def;
+    --violet: #a78bfa;
+    --green: #34d399;
+    --amber: #fbbf24;
+    --red: #f87171;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    background: radial-gradient(1200px 700px at 15% -10%, #1b2a5c 0%, transparent 60%),
+                radial-gradient(900px 600px at 100% 0%, #173a4a 0%, transparent 55%),
+                var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+    line-height: 1.7;
+    -webkit-font-smoothing: antialiased;
+  }
+  a { color: var(--cyan); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  .wrap { max-width: 1080px; margin: 0 auto; padding: 0 24px; }
+  header.top {
+    position: sticky; top: 0; z-index: 10;
+    backdrop-filter: blur(12px);
+    background: rgba(11, 16, 32, .78);
+    border-bottom: 1px solid var(--line);
+  }
+  header.top .wrap { display: flex; align-items: center; justify-content: space-between; height: 60px; gap: 16px; }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; letter-spacing: .3px; }
+  .logo {
+    width: 28px; height: 28px; border-radius: 8px;
+    background: linear-gradient(135deg, var(--cyan), var(--blue));
+    display: grid; place-items: center; color: #06101f; font-weight: 900; font-size: 14px;
+  }
+  nav { display: flex; gap: 18px; flex-wrap: wrap; }
+  nav a { color: var(--muted); font-size: 14px; }
+  nav a:hover { color: var(--text); text-decoration: none; }
+  nav a.active { color: var(--cyan); }
+
+  .hero { padding: 56px 0 36px; }
+  .badge {
+    display: inline-flex; align-items: center; gap: 8px;
+    padding: 5px 12px; border: 1px solid var(--line); border-radius: 999px;
+    background: var(--card); color: var(--muted); font-size: 13px;
+  }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--cyan); box-shadow: 0 0 12px var(--cyan); }
+  h1 {
+    font-size: clamp(30px, 5vw, 48px); line-height: 1.15; margin: 18px 0 12px;
+    letter-spacing: -1px;
+    background: linear-gradient(120deg, #fff 20%, var(--cyan) 60%, var(--blue) 100%);
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+  }
+  .lead { font-size: 16px; color: var(--muted); max-width: 780px; margin: 0 0 24px; }
+  .hero-actions { display: flex; gap: 12px; flex-wrap: wrap; }
+  .btn {
+    display: inline-flex; align-items: center; gap: 8px; cursor: pointer;
+    padding: 9px 16px; border-radius: 10px; font-weight: 600; font-size: 14px;
+    border: 1px solid var(--line); color: var(--text); background: var(--card);
+    font-family: inherit;
+  }
+  .btn:hover { border-color: var(--cyan); }
+  .btn.primary { background: linear-gradient(135deg, var(--cyan), var(--blue)); color: #06101f; border-color: transparent; }
+  .btn.danger { color: var(--red); border-color: rgba(248, 113, 113, .35); }
+  .btn.small { padding: 4px 10px; font-size: 12px; border-radius: 8px; }
+
+  .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-top: 32px; }
+  .stat {
+    background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 16px 16px;
+    cursor: pointer; transition: border-color .15s, background .15s;
+  }
+  .stat:hover, .stat.active { border-color: var(--cyan); background: var(--card2); }
+  .stat b { display: block; font-size: 28px; line-height: 1.2; color: #fff; }
+  .stat span { font-size: 13px; color: var(--muted); }
+
+  section { padding: 28px 0 48px; border-top: 1px solid var(--line); }
+  h2 { font-size: 22px; margin: 0 0 6px; letter-spacing: -.3px; }
+  .sub { color: var(--muted); margin: 0 0 18px; font-size: 14px; }
+
+  .toolbar {
+    display: grid; grid-template-columns: 1fr 150px 140px 150px; gap: 10px;
+    margin-bottom: 18px;
+  }
+  .field {
+    width: 100%; padding: 9px 12px; border-radius: 10px;
+    border: 1px solid var(--line); background: #0d152b; color: var(--text);
+    font-size: 14px; font-family: inherit; outline: none;
+  }
+  .field:focus { border-color: var(--cyan); }
+  textarea.field { resize: vertical; min-height: 110px; line-height: 1.6; }
+  select.field option { background: #0d152b; }
+
+  .issues { display: grid; gap: 12px; }
+  .issue {
+    background: var(--card); border: 1px solid var(--line); border-radius: 14px;
+    padding: 16px 18px;
+  }
+  .issue.solved { opacity: .68; }
+  .issue-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+  .issue-title { font-size: 16px; font-weight: 700; margin: 0; word-break: break-word; }
+  .issue-desc { color: var(--muted); font-size: 14px; margin: 8px 0 10px; white-space: pre-wrap; word-break: break-word; }
+  .issue-meta { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12px; color: var(--muted); }
+  .issue-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+  .tag {
+    display: inline-block; padding: 2px 8px; border-radius: 6px; font-size: 12px;
+    border: 1px solid var(--line); color: var(--muted); white-space: nowrap;
+  }
+  .tag.red { color: var(--red); border-color: rgba(248, 113, 113, .45); background: rgba(248, 113, 113, .08); }
+  .tag.amber { color: var(--amber); border-color: rgba(251, 191, 36, .45); background: rgba(251, 191, 36, .08); }
+  .tag.cyan { color: var(--cyan); border-color: rgba(77, 208, 225, .45); background: rgba(77, 208, 225, .08); }
+  .tag.green { color: var(--green); border-color: rgba(52, 211, 153, .45); background: rgba(52, 211, 153, .08); }
+  .tag.violet { color: var(--violet); border-color: rgba(167, 139, 250, .45); background: rgba(167, 139, 250, .08); }
+  .empty {
+    text-align: center; padding: 48px 20px; color: var(--muted);
+    border: 1px dashed var(--line); border-radius: 14px; background: var(--card);
+  }
+  .note {
+    margin-top: 18px; padding: 12px 16px; border-radius: 12px;
+    border: 1px solid var(--line); background: var(--card); color: var(--muted); font-size: 13px;
+  }
+
+  .modal-backdrop {
+    position: fixed; inset: 0; z-index: 100; display: none;
+    background: rgba(3, 7, 18, .72); backdrop-filter: blur(4px);
+    align-items: center; justify-content: center; padding: 20px;
+  }
+  .modal-backdrop.open { display: flex; }
+  .modal {
+    width: 100%; max-width: 620px; max-height: 90vh; overflow-y: auto;
+    background: #0e172d; border: 1px solid var(--line); border-radius: 16px;
+    padding: 22px; box-shadow: 0 24px 80px rgba(0, 0, 0, .5);
+  }
+  .modal h3 { margin: 0 0 16px; font-size: 18px; }
+  .form-row { margin-bottom: 14px; }
+  .form-row label { display: block; font-size: 13px; color: var(--muted); margin-bottom: 6px; }
+  .form-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; }
+  .modal-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 18px; }
+  .req { color: var(--red); }
+
+  .toast {
+    position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%) translateY(20px);
+    background: #13213f; color: var(--text); border: 1px solid var(--line);
+    padding: 10px 18px; border-radius: 10px; font-size: 14px;
+    opacity: 0; pointer-events: none; transition: all .2s; z-index: 200;
+  }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+  footer { padding: 30px 0 56px; color: var(--muted); font-size: 13px; border-top: 1px solid var(--line); }
+
+  @media (max-width: 860px) {
+    .stats { grid-template-columns: repeat(2, 1fr); }
+    .toolbar { grid-template-columns: 1fr 1fr; }
+    nav { display: none; }
+  }
+  @media (max-width: 520px) {
+    .stats { grid-template-columns: 1fr; }
+    .toolbar { grid-template-columns: 1fr; }
+    .form-grid { grid-template-columns: 1fr; }
+    .issue-head { flex-direction: column; }
+  }
+  @media print {
+    body { background: #fff; color: #111; }
+    header.top, .hero-actions, .toolbar, .issue-actions, .note { display: none; }
+    .issue, .stat { border-color: #ccc; background: #fff; }
+    .issue-desc, .issue-meta, .sub, .lead, .stat span { color: #444; }
+    h1 { color: #111; -webkit-text-fill-color: #111; }
+  }
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <div class="brand"><span class="logo">P</span> PadDesk</div>
+    <nav>
+      <a href="index.html">框架展示</a>
+      <a href="issues.html" class="active">问题记录</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+  <div class="wrap hero">
+    <span class="badge"><span class="dot"></span> 本地记录 · 自动保存 · 支持导出 / 导入</span>
+    <h1>PadDesk<br>问题记录</h1>
+    <p class="lead">
+      记录使用 PadDesk 过程中遇到的问题、缺陷与改进建议。数据保存在当前浏览器中，
+      可以随时导出 JSON / Markdown 备份，或导入到其他设备继续维护。
+    </p>
+    <div class="hero-actions">
+      <button class="btn primary" id="add-btn">+ 新增问题</button>
+      <button class="btn" id="export-json-btn">导出 JSON</button>
+      <button class="btn" id="export-md-btn">导出 Markdown</button>
+      <button class="btn" id="import-btn">导入 JSON</button>
+      <input type="file" id="import-file" accept="application/json,.json" hidden>
+    </div>
+    <div class="stats">
+      <div class="stat active" data-status="all"><b id="stat-all">0</b><span>全部问题</span></div>
+      <div class="stat" data-status="待处理"><b id="stat-open">0</b><span>待处理</span></div>
+      <div class="stat" data-status="处理中"><b id="stat-doing">0</b><span>处理中</span></div>
+      <div class="stat" data-status="已解决"><b id="stat-done">0</b><span>已解决</span></div>
+    </div>
+  </div>
+
+  <section>
+    <div class="wrap">
+      <h2>问题列表</h2>
+      <p class="sub" id="list-summary">共 0 条记录</p>
+      <div class="toolbar">
+        <input class="field" id="search-input" type="search" placeholder="搜索标题或描述…">
+        <select class="field" id="filter-status">
+          <option value="all">全部状态</option>
+          <option value="待处理">待处理</option>
+          <option value="处理中">处理中</option>
+          <option value="已解决">已解决</option>
+          <option value="暂不处理">暂不处理</option>
+        </select>
+        <select class="field" id="filter-severity">
+          <option value="all">全部严重程度</option>
+          <option value="严重">严重</option>
+          <option value="重要">重要</option>
+          <option value="一般">一般</option>
+          <option value="建议">建议</option>
+        </select>
+        <select class="field" id="filter-category">
+          <option value="all">全部分类</option>
+          <option value="功能缺陷">功能缺陷</option>
+          <option value="使用问题">使用问题</option>
+          <option value="改进建议">改进建议</option>
+          <option value="性能">性能</option>
+          <option value="兼容性">兼容性</option>
+          <option value="文档">文档</option>
+          <option value="其他">其他</option>
+        </select>
+      </div>
+      <div class="issues" id="issues"></div>
+      <div class="note">
+        提示：记录保存在当前浏览器的本地存储中，不会自动上传到网络。更换设备、清理浏览器数据或重装浏览器前，请先点击「导出 JSON」备份；也可以导出 Markdown 发给他人查看。
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    PadDesk · 问题记录 · 本地离线页面 · <a href="index.html">返回框架展示页</a>
+  </div>
+</footer>
+
+<div class="modal-backdrop" id="modal">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <h3 id="modal-title">新增问题</h3>
+    <input type="hidden" id="edit-id">
+    <div class="form-row">
+      <label for="f-title">标题 <span class="req">*</span></label>
+      <input class="field" id="f-title" type="text" maxlength="120" placeholder="用一句话描述问题">
+    </div>
+    <div class="form-grid">
+      <div class="form-row">
+        <label for="f-category">分类</label>
+        <select class="field" id="f-category">
+          <option>功能缺陷</option>
+          <option>使用问题</option>
+          <option>改进建议</option>
+          <option>性能</option>
+          <option>兼容性</option>
+          <option>文档</option>
+          <option>其他</option>
+        </select>
+      </div>
+      <div class="form-row">
+        <label for="f-severity">严重程度</label>
+        <select class="field" id="f-severity">
+          <option>严重</option>
+          <option>重要</option>
+          <option selected>一般</option>
+          <option>建议</option>
+        </select>
+      </div>
+      <div class="form-row">
+        <label for="f-status">状态</label>
+        <select class="field" id="f-status">
+          <option>待处理</option>
+          <option>处理中</option>
+          <option>已解决</option>
+          <option>暂不处理</option>
+        </select>
+      </div>
+      <div class="form-row">
+        <label for="f-date">发现日期</label>
+        <input class="field" id="f-date" type="date">
+      </div>
+    </div>
+    <div class="form-row">
+      <label for="f-desc">详细描述</label>
+      <textarea class="field" id="f-desc" maxlength="4000" placeholder="复现步骤、现象、涉及模块/版本、期望结果等"></textarea>
+    </div>
+    <div class="modal-actions">
+      <button class="btn" id="cancel-btn">取消</button>
+      <button class="btn primary" id="save-btn">保存</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+(function () {
+  'use strict';
+
+  var STORAGE_KEY = 'paddesk_issues_v1';
+  var INIT_KEY = 'paddesk_issues_initialized_v1';
+
+  var SEVERITY_CLASS = { '严重': 'red', '重要': 'amber', '一般': 'cyan', '建议': 'green' };
+  var STATUS_CLASS = { '待处理': 'amber', '处理中': 'cyan', '已解决': 'green', '暂不处理': 'violet' };
+  var CATEGORY_CLASS = { '功能缺陷': 'red', '使用问题': 'amber', '改进建议': 'green', '性能': 'cyan', '兼容性': 'violet', '文档': 'cyan', '其他': '' };
+
+  var SEED_ISSUES = [
+    {
+      id: 'seed-1',
+      title: '自动化测试不足，回归主要依赖手动真机验证',
+      desc: '当前构建与验证主要靠手动脚本和真机逐项测试，功能增多后回归风险较高。\n建议先补充构建、模块校验、显示设置接口、局域网配对/RPC、小部件网格的自动化冒烟测试。',
+      category: '改进建议',
+      severity: '重要',
+      status: '待处理',
+      date: '2026-12-24'
+    },
+    {
+      id: 'seed-2',
+      title: '框架 APK 尚未支持无线升级',
+      desc: '无线部署目前只覆盖模块，框架 APK 升级仍需数据线或系统确认安装。\n建议实现“下载新 APK → 校验版本和签名 → 调起系统安装确认”的升级流程。',
+      category: '改进建议',
+      severity: '重要',
+      status: '待处理',
+      date: '2026-12-24'
+    },
+    {
+      id: 'seed-3',
+      title: '构建环境依赖本机工具链，且使用调试签名',
+      desc: '手动构建脚本依赖本机工具链路径，换机器可能无法直接复现；当前产物为调试签名。\n建议固定依赖、提供离线依赖包与正式签名，并输出构建校验和。',
+      category: '改进建议',
+      severity: '重要',
+      status: '待处理',
+      date: '2026-12-24'
+    },
+    {
+      id: 'seed-4',
+      title: '2GB 内存设备缺少运行时资源监控与限制',
+      desc: '多个 Gecko 视图、语音唤醒、媒体/录屏同时运行时可能造成内存压力。\n规范中有资源预算，但缺少实时监控、诊断展示和超预算限制。',
+      category: '性能',
+      severity: '一般',
+      status: '待处理',
+      date: '2026-12-24'
+    },
+    {
+      id: 'seed-5',
+      title: '部分规划能力尚未完成',
+      desc: '插件独立前台服务与崩溃重绑、无障碍输入注入、硬件能力插件化等仍待实现。',
+      category: '改进建议',
+      severity: '一般',
+      status: '待处理',
+      date: '2026-12-24'
+    },
+    {
+      id: 'seed-6',
+      title: '展示页与文档存在少量版本/统计不一致',
+      desc: '例如 README 中类数量/行数统计、展示页底部仍写旧版本、部分小部件尺寸描述需要同步。\n建议增加文档一致性检查。',
+      category: '文档',
+      severity: '建议',
+      status: '待处理',
+      date: '2026-12-24'
+    }
+  ];
+
+  var issues = [];
+  var filters = { status: 'all', severity: 'all', category: 'all', keyword: '' };
+
+  var $ = function (id) { return document.getElementById(id); };
+
+  function todayStr() {
+    var d = new Date();
+    var m = String(d.getMonth() + 1).padStart(2, '0');
+    var day = String(d.getDate()).padStart(2, '0');
+    return d.getFullYear() + '-' + m + '-' + day;
+  }
+
+  function uid() {
+    return 'i-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8);
+  }
+
+  function load() {
+    try {
+      var raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) {
+        var parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) { issues = parsed; return; }
+      }
+    } catch (e) { /* ignore broken storage */ }
+    if (!localStorage.getItem(INIT_KEY)) {
+      issues = SEED_ISSUES.map(function (x) { return Object.assign({}, x); });
+      try { localStorage.setItem(INIT_KEY, '1'); } catch (e) {}
+      save();
+    } else {
+      issues = [];
+    }
+  }
+
+  function save() {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(issues));
+    } catch (e) {
+      toast('保存失败：浏览器存储不可用');
+    }
+  }
+
+  function esc(s) {
+    return String(s == null ? '' : s)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  }
+
+  function toast(msg) {
+    var el = $('toast');
+    el.textContent = msg;
+    el.classList.add('show');
+    clearTimeout(toast._t);
+    toast._t = setTimeout(function () { el.classList.remove('show'); }, 2200);
+  }
+
+  function filtered() {
+    var kw = filters.keyword.trim().toLowerCase();
+    return issues.filter(function (it) {
+      if (filters.status !== 'all' && it.status !== filters.status) return false;
+      if (filters.severity !== 'all' && it.severity !== filters.severity) return false;
+      if (filters.category !== 'all' && it.category !== filters.category) return false;
+      if (kw) {
+        var hay = ((it.title || '') + ' ' + (it.desc || '') + ' ' + (it.category || '')).toLowerCase();
+        if (hay.indexOf(kw) === -1) return false;
+      }
+      return true;
+    }).sort(function (a, b) {
+      if ((a.status === '已解决') !== (b.status === '已解决')) return a.status === '已解决' ? 1 : -1;
+      if ((a.date || '') !== (b.date || '')) return (b.date || '').localeCompare(a.date || '');
+      return (b.id || '').localeCompare(a.id || '');
+    });
+  }
+
+  function render() {
+    var total = issues.length;
+    var open = issues.filter(function (x) { return x.status === '待处理'; }).length;
+    var doing = issues.filter(function (x) { return x.status === '处理中'; }).length;
+    var done = issues.filter(function (x) { return x.status === '已解决'; }).length;
+    $('stat-all').textContent = total;
+    $('stat-open').textContent = open;
+    $('stat-doing').textContent = doing;
+    $('stat-done').textContent = done;
+
+    document.querySelectorAll('.stat').forEach(function (el) {
+      el.classList.toggle('active', (el.getAttribute('data-status') || 'all') === filters.status);
+    });
+
+    var list = filtered();
+    $('list-summary').textContent = '共 ' + list.length + ' 条记录' + (total !== list.length ? '（全部 ' + total + ' 条）' : '');
+    var box = $('issues');
+    if (!list.length) {
+      box.innerHTML = '<div class="empty">' + (total ? '没有符合筛选条件的问题' : '还没有记录问题，点击上方「新增问题」开始记录') + '</div>';
+      return;
+    }
+    box.innerHTML = list.map(function (it) {
+      var sev = it.severity || '一般';
+      var st = it.status || '待处理';
+      var cat = it.category || '其他';
+      var actions = [];
+      actions.push('<button class="btn small" data-act="edit" data-id="' + esc(it.id) + '">编辑</button>');
+      if (st === '已解决') {
+        actions.push('<button class="btn small" data-act="reopen" data-id="' + esc(it.id) + '">重新打开</button>');
+      } else {
+        actions.push('<button class="btn small" data-act="solve" data-id="' + esc(it.id) + '">标记已解决</button>');
+      }
+      actions.push('<button class="btn small danger" data-act="delete" data-id="' + esc(it.id) + '">删除</button>');
+      return '<article class="issue' + (st === '已解决' ? ' solved' : '') + '">' +
+        '<div class="issue-head">' +
+          '<h3 class="issue-title">' + esc(it.title || '未命名问题') + '</h3>' +
+          '<div>' +
+            '<span class="tag ' + (SEVERITY_CLASS[sev] || '') + '">' + esc(sev) + '</span>' +
+            '<span class="tag ' + (STATUS_CLASS[st] || '') + '">' + esc(st) + '</span>' +
+          '</div>' +
+        '</div>' +
+        (it.desc ? '<p class="issue-desc">' + esc(it.desc) + '</p>' : '') +
+        '<div class="issue-meta">' +
+          '<span class="tag ' + (CATEGORY_CLASS[cat] || '') + '">' + esc(cat) + '</span>' +
+          '<span>发现日期：' + esc(it.date || '-') + '</span>' +
+        '</div>' +
+        '<div class="issue-actions">' + actions.join('') + '</div>' +
+      '</article>';
+    }).join('');
+  }
+
+  function openModal(item) {
+    $('modal-title').textContent = item ? '编辑问题' : '新增问题';
+    $('edit-id').value = item ? item.id : '';
+    $('f-title').value = item ? (item.title || '') : '';
+    $('f-category').value = item ? (item.category || '功能缺陷') : '功能缺陷';
+    $('f-severity').value = item ? (item.severity || '一般') : '一般';
+    $('f-status').value = item ? (item.status || '待处理') : '待处理';
+    $('f-date').value = item ? (item.date || todayStr()) : todayStr();
+    $('f-desc').value = item ? (item.desc || '') : '';
+    $('modal').classList.add('open');
+    setTimeout(function () { $('f-title').focus(); }, 30);
+  }
+
+  function closeModal() {
+    $('modal').classList.remove('open');
+  }
+
+  function saveFromModal() {
+    var title = $('f-title').value.trim();
+    if (!title) {
+      toast('请填写问题标题');
+      $('f-title').focus();
+      return;
+    }
+    var id = $('edit-id').value;
+    var data = {
+      title: title,
+      category: $('f-category').value,
+      severity: $('f-severity').value,
+      status: $('f-status').value,
+      date: $('f-date').value || todayStr(),
+      desc: $('f-desc').value.trim()
+    };
+    if (id) {
+      var idx = issues.findIndex(function (x) { return x.id === id; });
+      if (idx >= 0) {
+        issues[idx] = Object.assign({}, issues[idx], data);
+      }
+    } else {
+      issues.push(Object.assign({ id: uid() }, data));
+    }
+    save();
+    closeModal();
+    render();
+    toast(id ? '已更新问题' : '已添加问题');
+  }
+
+  function download(filename, text, mime) {
+    var blob = new Blob([text], { type: mime || 'text/plain;charset=utf-8' });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(function () { URL.revokeObjectURL(url); }, 500);
+  }
+
+  function stamp() {
+    return todayStr().replace(/-/g, '');
+  }
+
+  function exportJson() {
+    var payload = {
+      app: 'PadDesk',
+      kind: 'issues',
+      version: 1,
+      exportedAt: new Date().toISOString(),
+      issues: issues
+    };
+    download('paddesk-issues-' + stamp() + '.json', JSON.stringify(payload, null, 2), 'application/json;charset=utf-8');
+    toast('已导出 JSON');
+  }
+
+  function exportMarkdown() {
+    var lines = ['# PadDesk 问题记录', '', '导出时间：' + new Date().toLocaleString('zh-CN'), ''];
+    var groups = ['待处理', '处理中', '已解决', '暂不处理'];
+    groups.forEach(function (st) {
+      var arr = issues.filter(function (x) { return (x.status || '待处理') === st; });
+      if (!arr.length) return;
+      lines.push('## ' + st + '（' + arr.length + '）', '');
+      arr.forEach(function (it, i) {
+        lines.push('### ' + (i + 1) + '. ' + (it.title || '未命名问题'));
+        lines.push('');
+        lines.push('- 分类：' + (it.category || '其他'));
+        lines.push('- 严重程度：' + (it.severity || '一般'));
+        lines.push('- 状态：' + (it.status || '待处理'));
+        lines.push('- 发现日期：' + (it.date || '-'));
+        if (it.desc) {
+          lines.push('', it.desc);
+        }
+        lines.push('');
+      });
+    });
+    if (issues.length === 0) lines.push('暂无记录。');
+    download('paddesk-issues-' + stamp() + '.md', lines.join('\n'), 'text/markdown;charset=utf-8');
+    toast('已导出 Markdown');
+  }
+
+  function importJsonFile(file) {
+    var reader = new FileReader();
+    reader.onload = function () {
+      try {
+        var parsed = JSON.parse(reader.result);
+        var arr = Array.isArray(parsed) ? parsed : (parsed && Array.isArray(parsed.issues) ? parsed.issues : null);
+        if (!arr) throw new Error('格式不正确');
+        var cleaned = arr.filter(function (x) { return x && typeof x === 'object' && (x.title || x.desc); }).map(function (x) {
+          return {
+            id: x.id || uid(),
+            title: String(x.title || '未命名问题'),
+            desc: String(x.desc || ''),
+            category: String(x.category || '其他'),
+            severity: String(x.severity || '一般'),
+            status: String(x.status || '待处理'),
+            date: String(x.date || todayStr())
+          };
+        });
+        if (issues.length && !confirm('导入将替换当前的 ' + issues.length + ' 条记录，确定继续吗？')) return;
+        issues = cleaned;
+        save();
+        render();
+        toast('已导入 ' + cleaned.length + ' 条记录');
+      } catch (e) {
+        toast('导入失败：JSON 文件格式不正确');
+      }
+    };
+    reader.readAsText(file, 'utf-8');
+  }
+
+  function findIssue(id) {
+    return issues.find(function (x) { return x.id === id; });
+  }
+
+  function bind() {
+    $('add-btn').addEventListener('click', function () { openModal(null); });
+    $('cancel-btn').addEventListener('click', closeModal);
+    $('save-btn').addEventListener('click', saveFromModal);
+    $('modal').addEventListener('click', function (e) {
+      if (e.target === $('modal')) closeModal();
+    });
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && $('modal').classList.contains('open')) closeModal();
+      if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && $('modal').classList.contains('open')) saveFromModal();
+    });
+
+    $('search-input').addEventListener('input', function (e) {
+      filters.keyword = e.target.value;
+      render();
+    });
+    $('filter-status').addEventListener('change', function (e) {
+      filters.status = e.target.value;
+      render();
+    });
+    $('filter-severity').addEventListener('change', function (e) {
+      filters.severity = e.target.value;
+      render();
+    });
+    $('filter-category').addEventListener('change', function (e) {
+      filters.category = e.target.value;
+      render();
+    });
+
+    document.querySelectorAll('.stat').forEach(function (el) {
+      el.addEventListener('click', function () {
+        var st = el.getAttribute('data-status') || 'all';
+        filters.status = st;
+        $('filter-status').value = st;
+        render();
+      });
+    });
+
+    $('issues').addEventListener('click', function (e) {
+      var btn = e.target.closest('[data-act]');
+      if (!btn) return;
+      var act = btn.getAttribute('data-act');
+      var id = btn.getAttribute('data-id');
+      var item = findIssue(id);
+      if (!item) return;
+      if (act === 'edit') {
+        openModal(item);
+      } else if (act === 'delete') {
+        if (confirm('确定删除问题「' + (item.title || '未命名问题') + '」吗？')) {
+          issues = issues.filter(function (x) { return x.id !== id; });
+          save();
+          render();
+          toast('已删除');
+        }
+      } else if (act === 'solve') {
+        item.status = '已解决';
+        save();
+        render();
+        toast('已标记为已解决');
+      } else if (act === 'reopen') {
+        item.status = '待处理';
+        save();
+        render();
+        toast('已重新打开');
+      }
+    });
+
+    $('export-json-btn').addEventListener('click', exportJson);
+    $('export-md-btn').addEventListener('click', exportMarkdown);
+    $('import-btn').addEventListener('click', function () { $('import-file').click(); });
+    $('import-file').addEventListener('change', function (e) {
+      var file = e.target.files && e.target.files[0];
+      if (file) importJsonFile(file);
+      e.target.value = '';
+    });
+  }
+
+  load();
+  bind();
+  render();
+})();
+</script>
+</body>
+</html>
