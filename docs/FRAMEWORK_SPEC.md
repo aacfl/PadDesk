@@ -1,7 +1,7 @@
 # PadDesk 框架标准规范（Framework Specification）
 
-- 文档版本：1.9
-- 目标框架版本：0.12.x（规范先行，运行时逐步对齐；P4 接口先标准化）
+- 文档版本：1.10
+- 目标框架版本：0.14.x（规范先行，运行时逐步对齐；P4 接口先标准化）
 - 适用设备：希沃 XP22A（Android 7.1.2 / API 25，2GB RAM，非 root），同时为后续 Android 版本保留迁移边界
 - 状态：正式基线规范。后续任何模块、插件、原生能力、局域网设备、副屏/输入/媒体/传感器功能都以此为准。
 - 配套详细规范：
@@ -286,6 +286,7 @@ discovered → validating → installed → disabled/enabled
 - `core.display.*`：屏幕捕获、虚拟显示、外接/远端显示呈现、截图、屏幕/窗口亮度与自动亮度
 - `core.input.*`：指针/键盘/触摸注入、无障碍服务、全局快捷键
 - `core.media.*`：摄像头、麦克风、音频播放/录制、媒体编码
+- `core.voice.*`：离线语音唤醒（`core.voice.wakeword`，后台常驻麦克风关键词检测）
 - `core.system.*`：开机启动、前台服务、唤醒锁、修改系统设置、安装/更新包、默认桌面
 - `core.sensors.*`：设备传感器（加速度、陀螺仪、磁力计、光、距离等）、位置、蓝牙、USB、NFC
 - `core.notify.*`：通知、声音、震动
@@ -516,6 +517,19 @@ await PadDesk.invoke("net.lan.discover", { timeoutMs: 3000 });
 - 隐私：禁止后台静默采集；会话期间在状态栏/诊断页显示使用状态；插件必须在关闭/销毁时释放硬件。
 - 设备能力：本机具备前置/后置摄像头特征与麦克风；不存在/不可用返回 `PAD-MED-004`/`PAD-MED-005`，格式不支持返回 `PAD-MED-003`，硬件/系统错误返回 `PAD-MED-007`。
 - 性能：2GB 内存设备优先硬件编解码；限制同时活动媒体会话数量并给出标准错误 `PAD-MED-002`（资源忙）。
+
+#### 8.3.1 语音唤醒服务（WakeWordService，0.14.0）
+
+- **定位**：框架核心能力，离线关键词唤醒（KWS）；任何模块可订阅唤醒事件并执行自己的业务。使用 sherpa-onnx 中文 zipformer KWS 模型（wenetspeech 3.3M mobile，拼音声母/韵母建模，模型约 4.6MB，随 APK 打包，完全离线）。
+- **运行形态**：Android 前台服务（常驻通知“PadDesk 语音唤醒”，`foregroundServiceType="microphone"`，持有 `PARTIAL_WAKE_LOCK`）；`AudioRecord` 16kHz 单声道 PCM16，每 0.1s 送入 KWS。默认唤醒词“小爱同学”（`keywords.txt` 可在构建时替换）。
+- **能力**（权限 `core.voice.wakeword`，dangerous + Android `RECORD_AUDIO`，缺失返回 `PAD-MED-001`）：
+  - `voice.wakeword.start({ threshold?: 0.05..0.95 })`：启动并开始监听；默认阈值 0.25，越低越灵敏；返回 `{ running, listening, triggered, paused, keyword, threshold, sampleRate }`。
+  - `voice.wakeword.stop()`：停止服务并释放麦克风。
+  - `voice.wakeword.resume()`：唤醒触发后（框架已释放麦克风）由业务模块在完成录音/回复后调用，恢复监听。
+  - `voice.wakeword.status()`：查询状态。
+- **事件**：检测到唤醒词后先释放 `AudioRecord`，再向事件总线发布 `core.voice.wakeword.detected`（payload `{ keyword, ts }`）。若 30 秒内未收到 `resume`，框架自动恢复监听（若麦克风正被模块会话占用则稍后重试）。
+- **与麦克风会话互斥**：监听期间模块调用 `media.microphone.start` 时，框架自动暂停唤醒监听并释放硬件；麦克风会话停止后自动恢复。唤醒触发后的录音由业务模块正常调用 `media.microphone.start` 完成。
+- **错误**：初始化/模型失败返回 `PAD-MED-007`；启动超时返回 `PAD-MED-007`（retryable）。
 
 ### 8.4 亮度与自动亮度（DisplayService）
 

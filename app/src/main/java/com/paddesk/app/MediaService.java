@@ -145,15 +145,18 @@ public final class MediaService {
         int channelConfig = channels == 1 ? AudioFormat.CHANNEL_IN_MONO : AudioFormat.CHANNEL_IN_STEREO;
         int minBuf = AudioRecord.getMinBufferSize(sampleRate, channelConfig, AudioFormat.ENCODING_PCM_16BIT);
         if (minBuf <= 0) return error("PAD-MED-005", "microphone unavailable", false);
+        WakeWordService.pauseForMic();
         AudioRecord record;
         try {
             record = new AudioRecord(MediaRecorder.AudioSource.MIC, sampleRate, channelConfig,
                     AudioFormat.ENCODING_PCM_16BIT, Math.max(minBuf, sampleRate * channels * 2 / 10));
         } catch (Exception e) {
+            WakeWordService.resumeAfterMic();
             return error("PAD-MED-005", "microphone open failed: " + e.getMessage(), false);
         }
         if (record.getState() != AudioRecord.STATE_INITIALIZED) {
             try { record.release(); } catch (Exception ignored) {}
+            WakeWordService.resumeAfterMic();
             return error("PAD-MED-005", "microphone not initialized", false);
         }
         final Session s = new Session();
@@ -198,6 +201,10 @@ public final class MediaService {
         result.put("encoding", "pcm16");
         result.put("frameMs", frameMs);
         return ok(result);
+    }
+
+    public synchronized boolean hasActiveMicrophone() {
+        return findActive("microphone") != null;
     }
 
     public JSONObject microphoneStop(String moduleId, JSONObject args) throws Exception {
@@ -668,6 +675,7 @@ public final class MediaService {
             try { if (s.micThread != null) s.micThread.join(1000); } catch (Exception ignored) {}
             streams.close(s.streamId);
             NotifyHelper.cancel(context, NOTIFY_MIC);
+            WakeWordService.resumeAfterMic();
         } else if ("camera".equals(s.kind)) {
             try { if (s.camera != null) { s.camera.setPreviewCallback(null); s.camera.stopPreview(); s.camera.release(); } } catch (Exception ignored) {}
             try { if (s.previewTexture != null) s.previewTexture.release(); } catch (Exception ignored) {}

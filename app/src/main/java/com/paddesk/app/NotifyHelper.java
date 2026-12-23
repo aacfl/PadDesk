@@ -16,24 +16,31 @@ public final class NotifyHelper {
         return (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
     }
 
+    public static Notification build(Context ctx, int id, String title, String text) {
+        NotificationManager manager = nm(ctx);
+        Notification.Builder builder;
+        if (Build.VERSION.SDK_INT >= 26) {
+            String ch = "paddesk_active";
+            if (manager != null) {
+                NotificationChannel channel = new NotificationChannel(ch, "PadDesk 活动能力", NotificationManager.IMPORTANCE_LOW);
+                manager.createNotificationChannel(channel);
+            }
+            builder = new Notification.Builder(ctx, ch);
+        } else {
+            builder = new Notification.Builder(ctx);
+        }
+        builder.setSmallIcon(android.R.drawable.ic_btn_speak_now)
+                .setContentTitle(title)
+                .setContentText(text)
+                .setOngoing(true);
+        return builder.build();
+    }
+
     public static void show(Context ctx, int id, String title, String text) {
         try {
             NotificationManager manager = nm(ctx);
             if (manager == null) return;
-            Notification.Builder builder;
-            if (Build.VERSION.SDK_INT >= 26) {
-                String ch = "paddesk_active";
-                NotificationChannel channel = new NotificationChannel(ch, "PadDesk 活动能力", NotificationManager.IMPORTANCE_LOW);
-                manager.createNotificationChannel(channel);
-                builder = new Notification.Builder(ctx, ch);
-            } else {
-                builder = new Notification.Builder(ctx);
-            }
-            builder.setSmallIcon(android.R.drawable.ic_btn_speak_now)
-                    .setContentTitle(title)
-                    .setContentText(text)
-                    .setOngoing(true);
-            manager.notify(id, builder.build());
+            manager.notify(id, build(ctx, id, title, text));
         } catch (Exception e) {
             LogService.w("Notify", "notify failed: " + e.getMessage());
         }
