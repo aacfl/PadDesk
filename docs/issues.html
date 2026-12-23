@@ -189,6 +189,8 @@
     <nav>
       <a href="index.html">框架展示</a>
       <a href="issues.html" class="active">问题记录</a>
+      <a href="plan.html">计划</a>
+      <a href="future.html">未来功能</a>
     </nav>
   </div>
 </header>
@@ -257,7 +259,7 @@
 
 <footer>
   <div class="wrap">
-    PadDesk · 问题记录 · 本地离线页面 · <a href="index.html">返回框架展示页</a>
+    PadDesk · 问题记录 · 本地离线页面 · <a href="plan.html">查看短期计划</a> · <a href="future.html">查看未来功能</a>
   </div>
 </footer>
 
@@ -334,15 +336,6 @@
       id: 'seed-1',
       title: '自动化测试不足，回归主要依赖手动真机验证',
       desc: '当前构建与验证主要靠手动脚本和真机逐项测试，功能增多后回归风险较高。\n建议先补充构建、模块校验、显示设置接口、局域网配对/RPC、小部件网格的自动化冒烟测试。',
-      category: '改进建议',
-      severity: '重要',
-      status: '待处理',
-      date: '2026-12-24'
-    },
-    {
-      id: 'seed-2',
-      title: '框架 APK 尚未支持无线升级',
-      desc: '无线部署目前只覆盖模块，框架 APK 升级仍需数据线或系统确认安装。\n建议实现“下载新 APK → 校验版本和签名 → 调起系统安装确认”的升级流程。',
       category: '改进建议',
       severity: '重要',
       status: '待处理',

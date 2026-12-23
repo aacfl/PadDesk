@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PadDesk · 短期计划</title>
+<style>
+  :root {
+    --bg: #0b1020;
+    --bg2: #111a33;
+    --card: rgba(255, 255, 255, .045);
+    --line: rgba(255, 255, 255, .1);
+    --text: #e8eefc;
+    --muted: #9aa8c7;
+    --cyan: #4dd0e1;
+    --blue: #5b8def;
+    --violet: #a78bfa;
+    --green: #34d399;
+    --amber: #fbbf24;
+    --red: #f87171;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    background: radial-gradient(1200px 700px at 15% -10%, #1b2a5c 0%, transparent 60%),
+                radial-gradient(900px 600px at 100% 0%, #173a4a 0%, transparent 55%),
+                var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+    line-height: 1.7;
+    -webkit-font-smoothing: antialiased;
+  }
+  a { color: var(--cyan); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  .wrap { max-width: 1080px; margin: 0 auto; padding: 0 24px; }
+  header.top {
+    position: sticky; top: 0; z-index: 10;
+    backdrop-filter: blur(12px);
+    background: rgba(11, 16, 32, .78);
+    border-bottom: 1px solid var(--line);
+  }
+  header.top .wrap { display: flex; align-items: center; justify-content: space-between; height: 60px; gap: 16px; }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; letter-spacing: .3px; }
+  .logo {
+    width: 28px; height: 28px; border-radius: 8px;
+    background: linear-gradient(135deg, var(--cyan), var(--blue));
+    display: grid; place-items: center; color: #06101f; font-weight: 900; font-size: 14px;
+  }
+  nav { display: flex; gap: 18px; flex-wrap: wrap; }
+  nav a { color: var(--muted); font-size: 14px; }
+  nav a:hover { color: var(--text); text-decoration: none; }
+  nav a.active { color: var(--cyan); }
+
+  .hero { padding: 56px 0 36px; }
+  .badge {
+    display: inline-flex; align-items: center; gap: 8px;
+    padding: 5px 12px; border: 1px solid var(--line); border-radius: 999px;
+    background: var(--card); color: var(--muted); font-size: 13px;
+  }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--amber); box-shadow: 0 0 12px var(--amber); }
+  h1 {
+    font-size: clamp(30px, 5vw, 48px); line-height: 1.15; margin: 18px 0 12px;
+    letter-spacing: -1px;
+    background: linear-gradient(120deg, #fff 20%, var(--cyan) 60%, var(--blue) 100%);
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+  }
+  .lead { font-size: 16px; color: var(--muted); max-width: 800px; margin: 0 0 20px; }
+  .rule {
+    margin-top: 22px; padding: 12px 16px; border-radius: 12px;
+    border: 1px solid rgba(251, 191, 36, .3); background: rgba(251, 191, 36, .06);
+    color: var(--muted); font-size: 13px;
+  }
+  .rule b { color: var(--amber); }
+
+  section { padding: 28px 0 48px; border-top: 1px solid var(--line); }
+  h2 { font-size: 22px; margin: 0 0 6px; letter-spacing: -.3px; }
+  .sub { color: var(--muted); margin: 0 0 22px; font-size: 14px; }
+
+  .plan-list { display: grid; gap: 14px; }
+  .item {
+    display: grid; grid-template-columns: 64px 1fr; gap: 18px;
+    background: var(--card); border: 1px solid var(--line); border-radius: 14px;
+    padding: 18px 20px;
+  }
+  .item .num {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 22px; font-weight: 800; color: var(--cyan); line-height: 1.3;
+  }
+  .item h3 { margin: 0 0 6px; font-size: 17px; }
+  .item p { margin: 0; color: var(--muted); font-size: 14px; }
+  .item ul { margin: 8px 0 0; padding-left: 18px; color: var(--muted); font-size: 14px; }
+  .item li { margin: 3px 0; }
+  .item .meta { margin-top: 10px; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .tag {
+    display: inline-block; padding: 2px 8px; border-radius: 6px; font-size: 12px;
+    border: 1px solid var(--line); color: var(--muted); white-space: nowrap;
+  }
+  .tag.next { color: var(--cyan); border-color: rgba(77, 208, 225, .45); background: rgba(77, 208, 225, .08); }
+  .tag.plan { color: var(--amber); border-color: rgba(251, 191, 36, .45); background: rgba(251, 191, 36, .08); }
+  .tag.ok { color: var(--green); border-color: rgba(52, 211, 153, .45); background: rgba(52, 211, 153, .08); }
+  .tag.muted { color: var(--muted); }
+
+  .note {
+    margin-top: 18px; padding: 14px 16px; border-radius: 12px;
+    border: 1px solid var(--line); background: var(--card); color: var(--muted); font-size: 13px;
+  }
+  .note b { color: var(--text); }
+
+  footer { padding: 30px 0 56px; color: var(--muted); font-size: 13px; border-top: 1px solid var(--line); }
+
+  @media (max-width: 860px) { nav { display: none; } }
+  @media (max-width: 520px) {
+    .item { grid-template-columns: 1fr; gap: 6px; }
+    .item .num { font-size: 18px; }
+  }
+  @media print {
+    body { background: #fff; color: #111; }
+    header.top { display: none; }
+    .item, .note, .rule { border-color: #ccc; background: #fff; }
+    .item p, .item ul, .sub, .lead, .note, .rule { color: #444; }
+    h1 { color: #111; -webkit-text-fill-color: #111; }
+  }
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <div class="brand"><span class="logo">P</span> PadDesk</div>
+    <nav>
+      <a href="index.html">框架展示</a>
+      <a href="issues.html">问题记录</a>
+      <a href="plan.html" class="active">计划</a>
+      <a href="future.html">未来功能</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+  <div class="wrap hero">
+    <span class="badge"><span class="dot"></span> 有明确先后顺序的短期目标</span>
+    <h1>PadDesk<br>短期计划</h1>
+    <p class="lead">
+      这里记录接下来准备推进的短期目标与先后顺序。计划会随着实际进展更新；
+      没有确定时间表的方向放在「未来功能」页面。
+    </p>
+    <div class="rule">
+      <b>当前节奏：</b>先完成自动化测试，再补全规划能力与项目总结，之后进行 2GB 内存资源控制优化。
+      框架保持有线开发调试，模块继续使用无线安装调试。
+    </div>
+  </div>
+
+  <section>
+    <div class="wrap">
+      <h2>近期目标</h2>
+      <p class="sub">按当前约定的优先级排列。</p>
+      <div class="plan-list">
+
+        <article class="item">
+          <div class="num">01</div>
+          <div>
+            <h3>自动化测试</h3>
+            <p>减少对纯手动真机验证的依赖，覆盖框架核心与模块两类对象。</p>
+            <ul>
+              <li>框架：显示设置/模块安装校验/能力目录与联动确认等接口冒烟测试；局域网配对、RPC、流通道协议测试；构建产物基本校验。</li>
+              <li>模块：清单校验、打包、模板模块与示例模块的基础可用性检查。</li>
+              <li>先形成可重复执行的本机测试脚本，后续再考虑接入 CI。</li>
+            </ul>
+            <div class="meta"><span class="tag next">下一步</span><span class="tag muted">框架 + 模块</span></div>
+          </div>
+        </article>
+
+        <article class="item">
+          <div class="num">02</div>
+          <div>
+            <h3>补全部分规划能力</h3>
+            <p>补齐规范中已规划但尚未完成的运行时能力。</p>
+            <ul>
+              <li>P2 插件：独立前台服务、崩溃后自动重绑完善。</li>
+              <li>P4 输入：无障碍输入注入能力。</li>
+              <li>硬件能力按规范逐步插件化，避免继续写死在核心中。</li>
+            </ul>
+            <div class="meta"><span class="tag plan">计划中</span><span class="tag muted">P2 / P4</span></div>
+          </div>
+        </article>
+
+        <article class="item">
+          <div class="num">03</div>
+          <div>
+            <h3>本轮项目总结</h3>
+            <p>整理当前阶段成果，作为后续优化和开发环境整理的依据。</p>
+            <ul>
+              <li>汇总已完成能力、规范版本与真机验证证据。</li>
+              <li>梳理遗留问题、已知限制与后续方向。</li>
+            </ul>
+            <div class="meta"><span class="tag plan">计划中</span></div>
+          </div>
+        </article>
+
+        <article class="item">
+          <div class="num">04</div>
+          <div>
+            <h3>2GB 内存资源控制优化</h3>
+            <p>在自动化测试、规划能力补全与项目总结之后进行。</p>
+            <ul>
+              <li>诊断页展示内存、Gecko 视图数量、媒体会话与语音唤醒占用。</li>
+              <li>对同时活动的视图、媒体/录屏会话设置更明确的限制与提示。</li>
+            </ul>
+            <div class="meta"><span class="tag plan">计划中</span><span class="tag muted">依赖 01–03</span></div>
+          </div>
+        </article>
+
+        <article class="item">
+          <div class="num">05</div>
+          <div>
+            <h3>配置备份与恢复</h3>
+            <p>方便换机、重置或迁移后快速还原使用状态。</p>
+            <ul>
+              <li>导出/恢复显示设置、小部件布局、模块联动授权、局域网信任等配置。</li>
+            </ul>
+            <div class="meta"><span class="tag plan">计划中</span></div>
+          </div>
+        </article>
+
+        <article class="item">
+          <div class="num">06</div>
+          <div>
+            <h3>文档一致性检查</h3>
+            <p>减少版本号、统计数字和阶段说明与实际不一致的情况。</p>
+            <ul>
+              <li>核对 README、展示页、规范中的版本、类数量/行数、阶段状态。</li>
+              <li>形成可重复执行的检查方式。</li>
+            </ul>
+            <div class="meta"><span class="tag plan">计划中</span><span class="tag muted">可穿插进行</span></div>
+          </div>
+        </article>
+
+      </div>
+
+      <div class="note">
+        <b>明确暂不做：</b>框架 APK 无线升级。框架保持有线开发调试；当前无线部署只面向模块安装、更新、调试与移除。
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    PadDesk · 短期计划 · <a href="future.html">查看未来功能</a> · <a href="issues.html">查看问题记录</a>
+  </div>
+</footer>
+</body>
+</html>

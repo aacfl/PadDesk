@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PadDesk · 未来功能</title>
+<style>
+  :root {
+    --bg: #0b1020;
+    --bg2: #111a33;
+    --card: rgba(255, 255, 255, .045);
+    --line: rgba(255, 255, 255, .1);
+    --text: #e8eefc;
+    --muted: #9aa8c7;
+    --cyan: #4dd0e1;
+    --blue: #5b8def;
+    --violet: #a78bfa;
+    --green: #34d399;
+    --amber: #fbbf24;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    background: radial-gradient(1200px 700px at 15% -10%, #1b2a5c 0%, transparent 60%),
+                radial-gradient(900px 600px at 100% 0%, #173a4a 0%, transparent 55%),
+                var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+    line-height: 1.7;
+    -webkit-font-smoothing: antialiased;
+  }
+  a { color: var(--cyan); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  .wrap { max-width: 1080px; margin: 0 auto; padding: 0 24px; }
+  header.top {
+    position: sticky; top: 0; z-index: 10;
+    backdrop-filter: blur(12px);
+    background: rgba(11, 16, 32, .78);
+    border-bottom: 1px solid var(--line);
+  }
+  header.top .wrap { display: flex; align-items: center; justify-content: space-between; height: 60px; gap: 16px; }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; letter-spacing: .3px; }
+  .logo {
+    width: 28px; height: 28px; border-radius: 8px;
+    background: linear-gradient(135deg, var(--cyan), var(--blue));
+    display: grid; place-items: center; color: #06101f; font-weight: 900; font-size: 14px;
+  }
+  nav { display: flex; gap: 18px; flex-wrap: wrap; }
+  nav a { color: var(--muted); font-size: 14px; }
+  nav a:hover { color: var(--text); text-decoration: none; }
+  nav a.active { color: var(--cyan); }
+
+  .hero { padding: 56px 0 36px; }
+  .badge {
+    display: inline-flex; align-items: center; gap: 8px;
+    padding: 5px 12px; border: 1px solid var(--line); border-radius: 999px;
+    background: var(--card); color: var(--muted); font-size: 13px;
+  }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--violet); box-shadow: 0 0 12px var(--violet); }
+  h1 {
+    font-size: clamp(30px, 5vw, 48px); line-height: 1.15; margin: 18px 0 12px;
+    letter-spacing: -1px;
+    background: linear-gradient(120deg, #fff 20%, var(--cyan) 60%, var(--blue) 100%);
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+  }
+  .lead { font-size: 16px; color: var(--muted); max-width: 800px; margin: 0 0 20px; }
+  .rule {
+    margin-top: 22px; padding: 12px 16px; border-radius: 12px;
+    border: 1px solid rgba(167, 139, 250, .3); background: rgba(167, 139, 250, .06);
+    color: var(--muted); font-size: 13px;
+  }
+  .rule b { color: var(--violet); }
+
+  section { padding: 28px 0 48px; border-top: 1px solid var(--line); }
+  h2 { font-size: 22px; margin: 0 0 6px; letter-spacing: -.3px; }
+  .sub { color: var(--muted); margin: 0 0 22px; font-size: 14px; }
+
+  .grid { display: grid; gap: 14px; grid-template-columns: repeat(2, 1fr); }
+  .card {
+    background: var(--card); border: 1px solid var(--line); border-radius: 14px;
+    padding: 18px 20px;
+  }
+  .card h3 { margin: 0 0 8px; font-size: 16px; }
+  .card p { margin: 0; color: var(--muted); font-size: 14px; }
+  .card ul { margin: 8px 0 0; padding-left: 18px; color: var(--muted); font-size: 14px; }
+  .card li { margin: 4px 0; }
+  .tag {
+    display: inline-block; padding: 2px 8px; border-radius: 6px; font-size: 12px;
+    border: 1px solid var(--line); color: var(--muted); margin-right: 6px;
+    vertical-align: middle; white-space: nowrap;
+  }
+  .tag.voice { color: var(--violet); border-color: rgba(167, 139, 250, .45); background: rgba(167, 139, 250, .08); }
+  .tag.env { color: var(--cyan); border-color: rgba(77, 208, 225, .45); background: rgba(77, 208, 225, .08); }
+  .tag.mod { color: var(--green); border-color: rgba(52, 211, 153, .45); background: rgba(52, 211, 153, .08); }
+  .tag.pc { color: var(--amber); border-color: rgba(251, 191, 36, .45); background: rgba(251, 191, 36, .08); }
+
+  .note {
+    margin-top: 18px; padding: 14px 16px; border-radius: 12px;
+    border: 1px solid var(--line); background: var(--card); color: var(--muted); font-size: 13px;
+  }
+  .note b { color: var(--text); }
+
+  footer { padding: 30px 0 56px; color: var(--muted); font-size: 13px; border-top: 1px solid var(--line); }
+
+  @media (max-width: 860px) {
+    nav { display: none; }
+    .grid { grid-template-columns: 1fr; }
+  }
+  @media print {
+    body { background: #fff; color: #111; }
+    header.top { display: none; }
+    .card, .note, .rule { border-color: #ccc; background: #fff; }
+    .card p, .card ul, .sub, .lead, .note, .rule { color: #444; }
+    h1 { color: #111; -webkit-text-fill-color: #111; }
+  }
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <div class="brand"><span class="logo">P</span> PadDesk</div>
+    <nav>
+      <a href="index.html">框架展示</a>
+      <a href="issues.html">问题记录</a>
+      <a href="plan.html">计划</a>
+      <a href="future.html" class="active">未来功能</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+  <div class="wrap hero">
+    <span class="badge"><span class="dot"></span> 暂无确切时间表的方向</span>
+    <h1>PadDesk<br>未来功能</h1>
+    <p class="lead">
+      这里记录希望以后实现、但还没有确定时间计划的功能与方向。
+      它们不代表当前承诺的排期；需要推进时会先整理进「计划」页面。
+    </p>
+    <div class="rule">
+      <b>说明：</b>短期目标按顺序放在「计划」页面；本页面只做方向储备，不设截止时间。
+    </div>
+  </div>
+
+  <section>
+    <div class="wrap">
+      <h2>功能与方向</h2>
+      <p class="sub">以下方向可能在后续版本逐步探索。</p>
+      <div class="grid">
+
+        <div class="card">
+          <h3><span class="tag env">开发体验</span>开发环境与 Skill</h3>
+          <p>先在本机开发积累经验，再考虑创建 Skill 与 GitHub 开源集成开发环境；其他电脑主要用于无线开发模块。</p>
+          <ul>
+            <li>框架开发环境与模块开发环境是合并还是分开，暂不决定。</li>
+            <li>模块侧优先做到轻量：无需完整 Android 工具链即可无线安装调试模块。</li>
+            <li>框架侧继续保留本机有线构建与调试。</li>
+          </ul>
+        </div>
+
+        <div class="card">
+          <h3><span class="tag voice">语音交互</span>语音确认模块联动</h3>
+          <p>0.15.0 已预留语音确认规范：语音确认与手动确认共用确认会话、授权记录与撤销入口，授权记录标记为语音确认。</p>
+          <ul>
+            <li>提示文本与一次性确认令牌由框架生成。</li>
+            <li>语音助手只负责朗读提示并回传识别结果。</li>
+          </ul>
+        </div>
+
+        <div class="card">
+          <h3><span class="tag mod">模块升级</span>米家 / DS 小爱按新规范重构</h3>
+          <p>现有模块按 0.15.0 的能力自描述与联动确认规范重构适配。</p>
+          <ul>
+            <li>补全标准接口介绍与调用示例。</li>
+            <li>接入框架能力目录与首次联动确认流程。</li>
+          </ul>
+        </div>
+
+        <div class="card">
+          <h3><span class="tag pc">电脑联动</span>Deck / 副屏 / 控制栏插件</h3>
+          <p>基于已完成的 P3 局域网运行时，继续开发电脑端联动与副屏类业务插件。</p>
+          <ul>
+            <li>电脑端 Deck 控制面板。</li>
+            <li>平板作为电脑副屏或控制栏。</li>
+          </ul>
+        </div>
+
+        <div class="card">
+          <h3><span class="tag mod">模块生态</span>更多模块与示例</h3>
+          <p>在时钟、聊天、宏键盘、米家、DS 小爱之外，继续扩展可独立安装的模块示例与模板。</p>
+          <ul>
+            <li>丰富官方示例与开发模板。</li>
+            <li>完善模块开发文档与打包发布流程。</li>
+          </ul>
+        </div>
+
+        <div class="card">
+          <h3><span class="tag env">发布流程</span>CI、正式签名与离线依赖</h3>
+          <p>配合后续开发环境整理，探索自动构建检查、正式发布签名与离线依赖仓库。</p>
+          <ul>
+            <li>自动化检查接入发布前流程。</li>
+            <li>发布包带版本号与校验和。</li>
+          </ul>
+        </div>
+
+      </div>
+
+      <div class="note">
+        <b>已明确暂不计划：</b>框架 APK 无线升级。框架保持有线开发调试，无线部署仅面向模块。
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    PadDesk · 未来功能 · <a href="plan.html">查看短期计划</a> · <a href="issues.html">查看问题记录</a>
+  </div>
+</footer>
+</body>
+</html>
