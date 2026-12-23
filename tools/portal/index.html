@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PadDesk 项目导航</title>
+<style>
+  :root { color-scheme: dark; --bg:#11161f; --card:#1a2230; --line:#2c384a; --text:#e6edf5; --sub:#9fb0c4; --accent:#4da3ff; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans SC",sans-serif; line-height:1.55; }
+  header { padding:28px 20px 18px; border-bottom:1px solid var(--line); background:linear-gradient(180deg,#182233,#11161f); }
+  header .wrap, main { max-width:1080px; margin:0 auto; }
+  h1 { margin:0 0 6px; font-size:26px; }
+  .sub { color:var(--sub); font-size:14px; margin:0; }
+  main { padding:22px 20px 48px; }
+  h2 { font-size:17px; margin:26px 0 10px; color:var(--accent); }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(250px,1fr)); gap:12px; }
+  a.card { display:block; background:var(--card); border:1px solid var(--line); border-radius:10px; padding:13px 15px; color:var(--text); text-decoration:none; transition:border-color .15s, transform .15s; }
+  a.card:hover { border-color:var(--accent); transform:translateY(-1px); }
+  .card b { display:block; font-size:15px; margin-bottom:3px; }
+  .card span { display:block; color:var(--sub); font-size:12.5px; word-break:break-all; }
+  .tag { display:inline-block; font-size:11px; color:#8fd0ff; border:1px solid #315a80; border-radius:999px; padding:1px 8px; margin-left:6px; vertical-align:middle; }
+  footer { color:var(--sub); font-size:12.5px; margin-top:36px; border-top:1px solid var(--line); padding-top:14px; }
+  code { background:#0d121a; border:1px solid var(--line); border-radius:4px; padding:1px 5px; }
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <h1>PadDesk 项目导航</h1>
+    <p class="sub">本地文件点击即可打开 · 同时提供 GitHub 仓库与 GitHub Pages 入口 · 服务默认监听 8770 端口</p>
+  </div>
+</header>
+<main>
+
+  <h2>项目管理</h2>
+  <div class="grid">
+    <a class="card" href="/file/PadDesk-showcase/REQUIREMENTS.md" target="_blank"><b>需求提示词 REQUIREMENTS.md</b><span>完整产品需求，可重建项目</span></a>
+    <a class="card" href="/file/PadDesk-showcase/PROJECT_STATE.md" target="_blank"><b>项目状态 PROJECT_STATE.md</b><span>进度唯一真源与仓库清单</span></a>
+    <a class="card" href="/file/PadDesk-showcase/AGENTS.md" target="_blank"><b>协作约定 AGENTS.md</b><span>会话开工/收工流程</span></a>
+    <a class="card" href="/file/PadDesk-showcase/README.md" target="_blank"><b>说明 README.md</b><span>项目总览与能力说明</span></a>
+  </div>
+
+  <h2>展示页（本地打开）</h2>
+  <div class="grid">
+    <a class="card" href="/file/PadDesk-showcase/docs/index.html" target="_blank"><b>项目展示首页</b><span>docs/index.html</span></a>
+    <a class="card" href="/file/PadDesk-showcase/docs/plan.html" target="_blank"><b>近期计划</b><span>docs/plan.html</span></a>
+    <a class="card" href="/file/PadDesk-showcase/docs/future.html" target="_blank"><b>未来功能</b><span>docs/future.html</span></a>
+    <a class="card" href="/file/PadDesk-showcase/docs/issues.html" target="_blank"><b>问题记录</b><span>docs/issues.html</span></a>
+  </div>
+
+  <h2>规范与契约</h2>
+  <div class="grid">
+    <a class="card" href="/file/PadDesk-showcase/docs/FRAMEWORK_SPEC.md" target="_blank"><b>框架总规范</b><span>docs/FRAMEWORK_SPEC.md</span></a>
+    <a class="card" href="/file/PadDesk-showcase/docs/LAN_PROTOCOL.md" target="_blank"><b>局域网协议</b><span>docs/LAN_PROTOCOL.md</span></a>
+    <a class="card" href="/file/PadDesk-showcase/docs/DEVICE_SERVICES.md" target="_blank"><b>设备服务规范</b><span>docs/DEVICE_SERVICES.md</span></a>
+    <a class="card" href="/file/PadDesk-showcase/docs/PLUGIN_SDK.md" target="_blank"><b>插件 SDK</b><span>docs/PLUGIN_SDK.md</span></a>
+    <a class="card" href="/file/PadDesk-showcase/spec/manifest.schema.json" target="_blank"><b>模块清单 Schema</b><span>spec/manifest.schema.json</span></a>
+    <a class="card" href="/file/PadDesk-showcase/spec/permissions.json" target="_blank"><b>权限目录</b><span>spec/permissions.json</span></a>
+    <a class="card" href="/file/PadDesk-showcase/spec/error-codes.json" target="_blank"><b>错误码表</b><span>spec/error-codes.json</span></a>
+  </div>
+
+  <h2>模块仓库</h2>
+  <div class="grid">
+    <a class="card" href="/file/ds-mihome/README.md" target="_blank"><b>米家模块 README</b><span>ds-mihome</span></a>
+    <a class="card" href="/file/ds-mihome/AGENTS.md" target="_blank"><b>米家模块协作约定</b><span>ds-mihome/AGENTS.md</span></a>
+    <a class="card" href="/file/ds-xiaoai/README.md" target="_blank"><b>DS 小爱 README</b><span>ds-xiaoai</span></a>
+    <a class="card" href="/file/ds-xiaoai/AGENTS.md" target="_blank"><b>DS 小爱协作约定</b><span>ds-xiaoai/AGENTS.md</span></a>
+  </div>
+
+  <h2>GitHub Pages</h2>
+  <div class="grid">
+    <a class="card" href="https://aacfl.github.io/PadDesk/index.html" target="_blank"><b>展示首页</b><span>https://aacfl.github.io/PadDesk/index.html</span></a>
+    <a class="card" href="https://aacfl.github.io/PadDesk/plan.html" target="_blank"><b>近期计划</b><span>https://aacfl.github.io/PadDesk/plan.html</span></a>
+    <a class="card" href="https://aacfl.github.io/PadDesk/future.html" target="_blank"><b>未来功能</b><span>https://aacfl.github.io/PadDesk/future.html</span></a>
+    <a class="card" href="https://aacfl.github.io/PadDesk/issues.html" target="_blank"><b>问题记录</b><span>https://aacfl.github.io/PadDesk/issues.html</span></a>
+  </div>
+
+  <h2>GitHub 仓库</h2>
+  <div class="grid">
+    <a class="card" href="https://github.com/aacfl/PadDesk" target="_blank"><b>PadDesk 主仓库</b><span>github.com/aacfl/PadDesk</span></a>
+    <a class="card" href="https://github.com/aacfl/ds-mihome" target="_blank"><b>ds-mihome</b><span>github.com/aacfl/ds-mihome</span></a>
+    <a class="card" href="https://github.com/aacfl/ds-xiaoai" target="_blank"><b>ds-xiaoai</b><span>github.com/aacfl/ds-xiaoai</span></a>
+  </div>
+
+  <footer>
+    服务脚本：<code>PadDesk-showcase/tools/portal/server.py</code> · 端口 <code>8770</code> · 文件根目录 <code>/home/cfl/pad</code>
+  </footer>
+</main>
+</body>
+</html>
