@@ -1,0 +1,54 @@
+{
+  "ledger": "PROJECT_STATE.md",
+  "requirements": "REQUIREMENTS.md",
+  "remote_auth_check": true,
+  "version_source": {
+    "file": "app/src/main/java/com/paddesk/app/ModuleStore.java",
+    "regex": "FRAMEWORK_VERSION\\s*=\\s*\"([^\"]+)\""
+  },
+  "version_checks": [
+    {
+      "file": "README.md",
+      "regex": "当前版本：`([0-9]+\\.[0-9]+\\.[0-9]+)`"
+    },
+    {
+      "file": "README.md",
+      "regex": "状态（([0-9]+\\.[0-9]+\\.[0-9]+)）"
+    },
+    {
+      "file": "docs/index.html",
+      "regex": "运行时 ([0-9]+\\.[0-9]+\\.[0-9]+) ·"
+    },
+    {
+      "file": "docs/index.html",
+      "regex": "当前 ([0-9]+\\.[0-9]+\\.[0-9]+)："
+    },
+    {
+      "file": "docs/FRAMEWORK_SPEC.md",
+      "regex": "当前状态（([0-9]+\\.[0-9]+\\.[0-9]+)："
+    },
+    {
+      "file": "build-manual.sh",
+      "regex": "android:versionName=\"([0-9]+\\.[0-9]+\\.[0-9]+)\""
+    },
+    {
+      "file": "app/build.gradle",
+      "regex": "versionName \"([0-9]+\\.[0-9]+\\.[0-9]+)\""
+    }
+  ],
+  "repos": [
+    {
+      "name": "PadDesk-showcase",
+      "path": "/home/cfl/pad/PadDesk-showcase",
+      "main": true
+    },
+    {
+      "name": "ds-mihome",
+      "path": "/home/cfl/pad/ds-mihome"
+    },
+    {
+      "name": "ds-xiaoai",
+      "path": "/home/cfl/pad/ds-xiaoai"
+    }
+  ]
+}
