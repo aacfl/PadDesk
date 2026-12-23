@@ -578,6 +578,68 @@ public final class ModuleInstaller {
                 }
             }
         }
+        if (manifest.has("provides") && manifest.optJSONArray("provides") == null) {
+            throw new DeployException("PAD-MOD-002", "provides must be an array", false);
+        }
+        JSONArray provides = manifest.optJSONArray("provides");
+        if (provides != null) {
+            for (int i = 0; i < provides.length(); i++) {
+                Object po = provides.opt(i);
+                if (!(po instanceof JSONObject)) throw new DeployException("PAD-MOD-002", "provides item must be an object", false);
+                JSONObject p = (JSONObject) po;
+                if (p.has("title") && !p.isNull("title")) {
+                    Object t = p.opt("title");
+                    if (!(t instanceof String) || ((String) t).isEmpty() || ((String) t).length() > 80) {
+                        throw new DeployException("PAD-MOD-002", "provides.title must be a string 1..80", false);
+                    }
+                }
+                if (p.has("description") && !p.isNull("description")) {
+                    Object d = p.opt("description");
+                    if (!(d instanceof String) || ((String) d).length() > 2000) {
+                        throw new DeployException("PAD-MOD-002", "provides.description must be a string <= 2000", false);
+                    }
+                }
+                if (p.has("whenToUse") && !p.isNull("whenToUse")) {
+                    Object w = p.opt("whenToUse");
+                    if (!(w instanceof JSONArray) || ((JSONArray) w).length() > 8) {
+                        throw new DeployException("PAD-MOD-002", "provides.whenToUse must be an array (<= 8 items)", false);
+                    }
+                    JSONArray wa = (JSONArray) w;
+                    for (int k = 0; k < wa.length(); k++) {
+                        Object s = wa.opt(k);
+                        if (!(s instanceof String) || ((String) s).isEmpty() || ((String) s).length() > 200) {
+                            throw new DeployException("PAD-MOD-002", "provides.whenToUse items must be strings <= 200", false);
+                        }
+                    }
+                }
+                for (String key : new String[]{"parameters", "returns"}) {
+                    if (p.has(key) && !p.isNull(key) && !(p.opt(key) instanceof JSONObject)) {
+                        throw new DeployException("PAD-MOD-002", "provides." + key + " must be an object (JSON Schema)", false);
+                    }
+                }
+                if (p.has("examples") && !p.isNull("examples")) {
+                    Object ex = p.opt("examples");
+                    if (!(ex instanceof JSONArray) || ((JSONArray) ex).length() > 5) {
+                        throw new DeployException("PAD-MOD-002", "provides.examples must be an array (<= 5 items)", false);
+                    }
+                    JSONArray ea = (JSONArray) ex;
+                    for (int k = 0; k < ea.length(); k++) {
+                        Object eo = ea.opt(k);
+                        if (!(eo instanceof JSONObject)) throw new DeployException("PAD-MOD-002", "provides.examples item must be an object", false);
+                        JSONObject e = (JSONObject) eo;
+                        if (e.has("description") && !e.isNull("description") && !(e.opt("description") instanceof String)) {
+                            throw new DeployException("PAD-MOD-002", "provides.examples.description must be a string", false);
+                        }
+                        if (e.has("args") && !e.isNull("args") && !(e.opt("args") instanceof JSONObject)) {
+                            throw new DeployException("PAD-MOD-002", "provides.examples.args must be an object", false);
+                        }
+                    }
+                }
+                if (p.has("linkable") && !p.isNull("linkable") && !(p.opt("linkable") instanceof Boolean)) {
+                    throw new DeployException("PAD-MOD-002", "provides.linkable must be boolean", false);
+                }
+            }
+        }
         String entry = manifest.optString("entry", "");
         if (entry.isEmpty() || !ENTRY_RE.matcher(entry).matches() || !isSafeZipPath(entry, false)) {
             throw new DeployException("PAD-MOD-004", "web module requires safe relative entry", false);

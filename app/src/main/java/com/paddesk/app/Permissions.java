@@ -29,6 +29,7 @@ public final class Permissions {
             "core.notify.post", "core.notify.sound",
             "core.clipboard.read", "core.clipboard.write",
             "core.events.publish", "core.events.subscribe",
+            "core.module.link",
             "core.bridge.device", "core.bridge.stream", "core.bridge.session",
             "core.config.read", "core.config.write", "core.diag.read"
     )));
@@ -37,6 +38,7 @@ public final class Permissions {
     public static final Set<String> NORMAL = Collections.unmodifiableSet(new HashSet<>(Arrays.asList(
             "core.ui.window", "core.ui.fullscreen", "core.storage.module", "core.net.localhost",
             "core.apps.query", "core.notify.sound", "core.events.publish", "core.events.subscribe",
+            "core.module.link",
             "core.config.read", "core.config.write"
     )));
 

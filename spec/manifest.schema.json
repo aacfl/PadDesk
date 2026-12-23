@@ -375,7 +375,50 @@
           "type": "string",
           "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$"
         },
-        "description": { "type": "string" }
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "能力短名称（0.15.0 标准接口描述），供用户与调用方模型识别"
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 2000,
+          "description": "能力说明（0.15.0 标准接口描述）：做什么、参数含义、限制与副作用"
+        },
+        "whenToUse": {
+          "type": "array",
+          "maxItems": 8,
+          "items": { "type": "string", "minLength": 1, "maxLength": 200 },
+          "description": "适用场景列表（0.15.0）"
+        },
+        "parameters": {
+          "type": "object",
+          "description": "调用参数 JSON Schema（0.15.0），顶层建议 type=object、properties、required"
+        },
+        "returns": {
+          "type": "object",
+          "description": "返回结果 JSON Schema（0.15.0）"
+        },
+        "examples": {
+          "type": "array",
+          "maxItems": 5,
+          "description": "调用示例（0.15.0）",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "description": { "type": "string", "maxLength": 200 },
+              "args": { "type": "object" },
+              "result": {}
+            }
+          }
+        },
+        "linkable": {
+          "type": "boolean",
+          "default": true,
+          "description": "是否允许其他模块通过 core.module.link 动态发现并调用（0.15.0）；false 时不进入能力目录且禁止动态联动"
+        }
       }
     },
     "requiresItem": {

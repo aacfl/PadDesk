@@ -2,7 +2,7 @@
 
 > 把一台 Android 7.1 旧平板变成**可独立安装模块的桌面摆件与设备能力宿主**：框架只负责显示、切换、发现与能力仲裁，所有业务功能都是可插拔的独立模块。
 
-- 当前版本：`0.11.1`（API Level 1，模块清单 Schema v1，规范基线 v1.4）
+- 当前版本：`0.15.0`（API Level 1，模块清单 Schema v1，规范基线 v1.11）
 - 目标设备：希沃 XP22A（Android 7.1.2 / API 25 / 2GB RAM / 非 root / arm64-v8a）
 - 渲染内核：内嵌 Mozilla GeckoView 131（不依赖系统 WebView）
 - 展示页：[`docs/index.html`](docs/index.html)（可本地打开，也可开启 GitHub Pages 分享）
@@ -39,6 +39,7 @@ PadDesk 的做法是**契约先行、核心稳定、能力外置**：
 | 工具链 | 本机 `paddesk-tool`（env/new/validate/pack/inspect/discover/pair/deploy/modules/logs/remove）、模块与插件模板、AIDL 契约、协议测试对端 `lan-test-peer.py` |
 | 示例模块 | `clock`（桌面时钟，web）、`chat`（Chatbox 应用，app）、`macrodeck`（Macro Deck 3 宏键盘面板，web） |
 | 主页小部件 | 0.6.0 新增：`ui.defaultMode="widget"`，支持展开全屏、可见性通知、按需自动重载与差异更新；0.11.0 改为 16 列自由尺寸单页网格；0.12.0 扩展为 16 列 × 8 行（`w` 1–16、`h` 1–8），左上内置时间日期小部件 4×2，第 1 行第 16 列保留给右上角在线/菜单，模块卡片行固定底部，溢出保留为卡片；0.13.0 新增桌面编辑模式（长按虚线网格、拖动移动、布局持久化与重置） |
+| 模块联动（0.15.0） | `provides` 能力自描述（`title`/`description`/`whenToUse`/`parameters`/`returns`/`examples`/`linkable`）+ `core.module.link` 权限 + `PadDesk.capabilities.list()/describe()` 能力目录 + 首次联动 Shell 手动确认与授权存储（`links.json`、菜单「模块联动」查看/撤销），语音确认预留 0.16.0 |
 | 显示设置 | 0.10.0 新增：Shell「设置 → 屏幕亮度」，含手动亮度、自动亮度、息屏时间、睡眠模式（定时最低亮度）、模拟息屏显示（低亮度黑底时钟）；框架不再无条件常亮 |
 | 无线模块部署 | 0.9.0 新增：电脑端经 P3 局域网加密通道配对后，直接上传并原子安装/更新/移除 web 模块（`module.deploy` / `module.inspect` 能力、`module.*` RPC 与 `module.package` 流），不依赖 ADB 与安卓系统；框架 APK 自身 OTA 仍需系统安装确认 |
 | 真机验证 | 在 XP22A 上完成配对/重配/撤销、会话认证、RPC、流 pause/resume、平板主动配对 mock-host 验证（`lan-test-peer.py` 11/11 通过）；0.6.0 完成多小部件隔离、展开/返回、可见性、自动重载与超限回退卡片验证；0.9.0 完成无线配对请求 `module.deploy/module.inspect`、`paddesk-tool modules/logs/deploy/remove` 对米家模块与临时测试模块的真机验证 |
@@ -81,7 +82,7 @@ PadDesk 的做法是**契约先行、核心稳定、能力外置**：
 
 ---
 
-## 四、规范体系（正式基线 v1.4）
+## 四、规范体系（正式基线 v1.11）
 
 | 文档 | 内容 |
 |---|---|
@@ -313,7 +314,7 @@ python3 tools/lan-test-peer.py --help
 
 | 阶段 | 内容 | 状态（0.10.0） |
 |---|---|---|
-| P0 规范 | 总规范 + 清单 Schema + 权限/错误码表 + LAN/设备/插件详细规范 + 小部件模式与无线部署规范 | 已完成（v1.9） |
+| P0 规范 | 总规范 + 清单 Schema + 权限/错误码表 + LAN/设备/插件详细规范 + 小部件模式与无线部署规范 | 已完成（v1.11） |
 | P1 核心加固 | 清单校验/版本兼容、模块来源隔离、Bridge 令牌、权限管理、存储、日志/诊断、崩溃恢复、主页小部件模式 | 已完成 |
 | P2 插件体系 | 插件 APK 发现/绑定、AIDL 接口、能力注册、前台服务、权限审计 | 基础完成；独立前台服务与插件崩溃重绑待补 |
 | P3 网络与设备 | NetworkService、PeerManager、LAN 协议、发现/配对/TLS、流通道、重连、无线模块部署 | 已完成基础运行时与无线模块部署；副屏/控制栏等业务插件待基于该标准开发 |

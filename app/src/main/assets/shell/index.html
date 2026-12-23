@@ -21,6 +21,7 @@
           <button id="settings-btn" class="menu-item" type="button">设置</button>
           <button id="network-btn" class="menu-item" type="button">局域网</button>
           <button id="plugins-btn" class="menu-item" type="button">插件</button>
+          <button id="links-btn" class="menu-item" type="button">模块联动</button>
           <button id="reset-widgets" class="menu-item" type="button">重置小部件布局</button>
           <button id="diag" class="menu-item" type="button">诊断</button>
         </div>
@@ -86,6 +87,15 @@
       <div id="plugins-count" class="module-engine"></div>
     </div>
     <div id="plugins-list" class="plugins-list"></div>
+  </div>
+
+  <div id="links-view" class="module-view hidden">
+    <div class="module-bar">
+      <button id="links-close" class="back-btn" type="button">关闭联动</button>
+      <div class="module-title">模块联动</div>
+      <div id="links-count" class="module-engine"></div>
+    </div>
+    <div id="links-list" class="plugins-list"></div>
   </div>
 
   <div id="settings-view" class="module-view hidden">
@@ -171,6 +181,17 @@
       <div class="modal-actions">
         <button id="perm-deny" class="ghost-btn" type="button">拒绝</button>
         <button id="perm-allow" class="primary-btn" type="button">允许</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="link-modal" class="modal hidden">
+    <div class="modal-card">
+      <div class="modal-title">模块联动确认</div>
+      <div id="link-text" class="modal-text"></div>
+      <div class="modal-actions">
+        <button id="link-deny" class="ghost-btn" type="button">拒绝</button>
+        <button id="link-allow" class="primary-btn" type="button">允许</button>
       </div>
     </div>
   </div>

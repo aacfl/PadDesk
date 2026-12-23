@@ -233,6 +233,18 @@ public final class LocalServer {
                 if (!"POST".equals(method)) { sendError(socket, 405, "PAD-RUN-004", "method not allowed", false, null); return; }
                 handlePermissionChange(socket, path.endsWith("/grant"), body);
                 return;
+            case "/api/links":
+                if (!"GET".equals(method)) { sendError(socket, 405, "PAD-RUN-004", "method not allowed", false, null); return; }
+                JSONObject linkRes = new JSONObject();
+                linkRes.put("ok", true);
+                linkRes.put("grants", LinkStore.list(context));
+                sendJson(socket, 200, linkRes);
+                return;
+            case "/api/links/grant":
+            case "/api/links/revoke":
+                if (!"POST".equals(method)) { sendError(socket, 405, "PAD-RUN-004", "method not allowed", false, null); return; }
+                handleLinkChange(socket, path.endsWith("/grant"), body);
+                return;
             case "/api/bridge":
                 if (!"POST".equals(method)) { sendError(socket, 405, "PAD-RUN-004", "method not allowed", false, null); return; }
                 handleBridge(socket, body);
@@ -697,6 +709,66 @@ public final class LocalServer {
         sendJson(socket, 200, res);
     }
 
+    private void handleLinkChange(Socket socket, boolean grant, byte[] body) throws Exception {
+        JSONObject req = body.length > 0 ? new JSONObject(new String(body, StandardCharsets.UTF_8)) : new JSONObject();
+        String callerId = req.optString("callerId", "");
+        String providerId = req.optString("providerId", "");
+        JSONObject caller = ModuleStore.find(context, callerId);
+        JSONObject provider = ModuleStore.find(context, providerId);
+        if (caller == null || provider == null) {
+            sendError(socket, 404, "PAD-MOD-004", "module not found", false, null);
+            return;
+        }
+        JSONObject res = new JSONObject();
+        if (grant) {
+            String method = req.optString("method", "manual");
+            if (!"manual".equals(method) && !"voice".equals(method)) method = "manual";
+            JSONObject g = LinkStore.grant(context, callerId, providerId, method);
+            AuditService.record(context, "user", "module.link.grant", new JSONObject()
+                    .put("caller", callerId).put("provider", providerId).put("method", method));
+            res.put("ok", true);
+            res.put("grant", g);
+        } else {
+            boolean removed = LinkStore.revoke(context, callerId, providerId);
+            AuditService.record(context, "user", "module.link.revoke", new JSONObject()
+                    .put("caller", callerId).put("provider", providerId).put("removed", removed));
+            res.put("ok", true);
+            res.put("removed", removed);
+        }
+        sendJson(socket, 200, res);
+    }
+
+    private JSONArray capabilityCatalog(String callerId) throws Exception {
+        JSONArray out = new JSONArray();
+        JSONArray modules = ModuleStore.list(context);
+        for (int i = 0; i < modules.length(); i++) {
+            JSONObject m = modules.optJSONObject(i);
+            if (m == null) continue;
+            if (!m.optBoolean("installed", false) || !m.optBoolean("compatible", true) || !m.optBoolean("runtimeSupported", false)) continue;
+            if (!"web".equals(m.optString("type", ""))) continue;
+            String mid = m.optString("id", "");
+            if (mid.isEmpty() || mid.equals(callerId)) continue;
+            JSONArray provides = m.optJSONArray("provides");
+            if (provides == null) continue;
+            for (int j = 0; j < provides.length(); j++) {
+                JSONObject cap = provides.optJSONObject(j);
+                if (cap == null || !cap.optBoolean("linkable", true)) continue;
+                JSONObject mod = new JSONObject();
+                mod.put("id", mid);
+                mod.put("name", m.optString("name", mid));
+                mod.put("version", m.optString("version", ""));
+                mod.put("icon", m.optString("icon", ""));
+                mod.put("accent", m.optString("accent", ""));
+                JSONObject entry = new JSONObject();
+                entry.put("module", mod);
+                entry.put("capability", cap);
+                entry.put("linked", LinkStore.has(context, callerId, mid));
+                out.put(entry);
+            }
+        }
+        return out;
+    }
+
     private void handleBridge(Socket socket, byte[] body) throws Exception {
         JSONObject req = body.length > 0 ? new JSONObject(new String(body, StandardCharsets.UTF_8)) : new JSONObject();
         String moduleId = req.optString("moduleId", "");
@@ -756,6 +828,31 @@ public final class LocalServer {
             res.put("saved", true);
             res.put("key", key);
             sendBridgeOk(socket, res);
+            return;
+        }
+
+        if ("capabilities.list".equals(method) || "capabilities.describe".equals(method)) {
+            JSONObject err = checkPermission(item, moduleId, "core.module.link");
+            if (err != null) { sendBridgeError(socket, err.optString("code"), err.optString("message"), err.optBoolean("retryable"), err.optJSONObject("details")); return; }
+            JSONArray catalog = capabilityCatalog(moduleId);
+            if ("capabilities.list".equals(method)) {
+                sendBridgeOk(socket, catalog);
+                return;
+            }
+            String capId = params.optString("id", "");
+            if (capId.isEmpty()) {
+                sendBridgeError(socket, "PAD-CAP-001", "capability id is required", false, null);
+                return;
+            }
+            for (int i = 0; i < catalog.length(); i++) {
+                JSONObject entry = catalog.optJSONObject(i);
+                JSONObject cap = entry == null ? null : entry.optJSONObject("capability");
+                if (cap != null && capId.equals(cap.optString("id", ""))) {
+                    sendBridgeOk(socket, entry);
+                    return;
+                }
+            }
+            sendBridgeError(socket, "PAD-CAP-001", "capability not found: " + capId, false, null);
             return;
         }
 

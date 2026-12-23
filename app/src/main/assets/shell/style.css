@@ -705,7 +705,8 @@ body {
   font-weight: 700;
 }
 
-#plugin-text {
+#plugin-text,
+#link-text {
   white-space: pre-line;
 }
 

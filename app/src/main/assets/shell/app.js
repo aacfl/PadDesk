@@ -39,6 +39,9 @@
   let expectedModuleOrigin = "";
   let permResolver = null;
   let pluginResolver = null;
+  let linkResolver = null;
+  let linkQueue = Promise.resolve();
+  let linkGrants = [];
   let pluginPrompted = {};
   let pluginsData = { plugins: [], capabilities: [] };
   let lastModulesJson = "";
@@ -644,6 +647,7 @@
     return !moduleView.classList.contains("hidden")
       || !$("network-view").classList.contains("hidden")
       || !$("plugins-view").classList.contains("hidden")
+      || !$("links-view").classList.contains("hidden")
       || !$("settings-view").classList.contains("hidden")
       || !$("aod-view").classList.contains("hidden")
       || !$("diag-view").classList.contains("hidden");
@@ -698,6 +702,117 @@
     return moduleList.find((item) => item && item.type === "web" && item.installed
       && item.compatible !== false && item.runtimeSupported !== false
       && providesCapability(item, cap)) || null;
+  }
+
+  function providedCapability(item, cap) {
+    const arr = item && Array.isArray(item.provides) ? item.provides : [];
+    return arr.find((p) => p && p.id === cap) || null;
+  }
+
+  function hasLinkGrant(callerId, providerId) {
+    return linkGrants.some((g) => g && g.caller === callerId && g.provider === providerId);
+  }
+
+  async function loadLinkGrants() {
+    try {
+      const res = await apiGet("/api/links");
+      if (res && Array.isArray(res.grants)) linkGrants = res.grants;
+    } catch (err) {
+      // keep last known grants
+    }
+  }
+
+  function askLink(caller, provider, cap, capability) {
+    const next = linkQueue.then(() => new Promise((resolve) => {
+      const lines = [];
+      lines.push("「" + (caller.name || caller.id) + "」请求使用「" + (provider.name || provider.id) + "」的能力：");
+      const capTitle = capability && capability.title ? capability.title : "";
+      lines.push(capTitle ? "· " + capTitle + "（" + cap + "）" : "· " + cap);
+      if (capability && capability.description) lines.push("  " + capability.description);
+      lines.push("首次联动需要你确认，允许后会记住，可在菜单「模块联动」中撤销。");
+      $("link-text").textContent = lines.join("\n");
+      $("link-modal").classList.remove("hidden");
+      linkResolver = resolve;
+    }));
+    linkQueue = next.catch(() => {});
+    return next;
+  }
+
+  function resolveLink(allow) {
+    $("link-modal").classList.add("hidden");
+    const resolver = linkResolver;
+    linkResolver = null;
+    if (resolver) resolver(allow);
+  }
+
+  function renderLinks() {
+    const listEl = $("links-list");
+    const grants = Array.isArray(linkGrants) ? linkGrants : [];
+    $("links-count").textContent = grants.length + " 项授权";
+    listEl.innerHTML = "";
+    if (!grants.length) {
+      const empty = document.createElement("div");
+      empty.className = "plugin-empty";
+      empty.textContent = "暂无模块联动授权。当模块首次调用其他模块的能力时，会在这里记录你的确认结果。";
+      listEl.appendChild(empty);
+      return;
+    }
+    grants.forEach((g) => {
+      const caller = moduleList.find((m) => m && m.id === g.caller);
+      const provider = moduleList.find((m) => m && m.id === g.provider);
+      const card = document.createElement("div");
+      card.className = "plugin-card";
+      const head = document.createElement("div");
+      head.className = "plugin-head";
+      const name = document.createElement("div");
+      name.className = "plugin-name";
+      name.textContent = (caller ? caller.name : g.caller) + " → " + (provider ? provider.name : g.provider);
+      const state = document.createElement("span");
+      state.className = "plugin-state ok";
+      state.textContent = g.method === "voice" ? "语音确认" : "已允许";
+      head.appendChild(name);
+      head.appendChild(state);
+
+      const meta = document.createElement("div");
+      meta.className = "plugin-meta";
+      const when = g.grantedAt ? new Date(g.grantedAt).toLocaleString() : "";
+      meta.textContent = "调用方：" + (caller ? caller.name + "（" + g.caller + "）" : g.caller)
+        + "\n提供方：" + (provider ? provider.name + "（" + g.provider + "）" : g.provider)
+        + "\n方式：" + (g.method === "voice" ? "语音确认" : "手动确认") + (when ? "　时间：" + when : "");
+
+      const actions = document.createElement("div");
+      actions.className = "plugin-actions";
+      const revokeBtn = document.createElement("button");
+      revokeBtn.type = "button";
+      revokeBtn.className = "ghost-btn";
+      revokeBtn.textContent = "撤销授权";
+      revokeBtn.addEventListener("click", async () => {
+        try {
+          const r = await apiPost("/api/links/revoke", { callerId: g.caller, providerId: g.provider });
+          if (!r || r.ok === false) {
+            toast("撤销失败：" + errorMessage(r));
+            return;
+          }
+          toast("已撤销模块联动授权");
+          await loadLinkGrants();
+          renderLinks();
+        } catch (err) {
+          toast("撤销失败：" + err.message);
+        }
+      });
+      actions.appendChild(revokeBtn);
+      card.appendChild(head);
+      card.appendChild(meta);
+      card.appendChild(actions);
+      listEl.appendChild(card);
+    });
+  }
+
+  async function loadLinksView() {
+    await loadLinkGrants();
+    renderLinks();
+    $("links-view").classList.remove("hidden");
+    syncWidgetVisibility();
   }
 
   function markServiceRegistered(moduleId, cap) {
@@ -805,11 +920,41 @@
     });
     if (!entry || !entry.item) { fail("PAD-MOD-004", "no active module", false); return; }
     if (!cap) { fail("PAD-CAP-001", "capability missing", false); return; }
-    if (!requiresCapability(entry.item, cap)) {
-      fail("PAD-PRM-001", "module does not declare requires: " + cap, false);
-      return;
-    }
     const providerItem = findServiceProvider(cap);
+    if (!requiresCapability(entry.item, cap)) {
+      const perms = Array.isArray(entry.item.permissions) ? entry.item.permissions : [];
+      if (!perms.includes("core.module.link")) {
+        fail("PAD-PRM-001", "module does not declare requires: " + cap, false);
+        return;
+      }
+      if (!providerItem) { fail("PAD-CAP-001", "capability provider not found: " + cap, false); return; }
+      const providerCap = providedCapability(providerItem, cap);
+      if (providerCap && providerCap.linkable === false) {
+        fail("PAD-CAP-001", "capability is not linkable: " + cap, false);
+        return;
+      }
+      if (!hasLinkGrant(entry.item.id, providerItem.id)) {
+        const allow = await askLink(entry.item, providerItem, cap, providerCap);
+        if (!allow) { fail("PAD-PRM-001", "module link denied by user", false); return; }
+        try {
+          const saved = await apiPost("/api/links/grant", {
+            callerId: entry.item.id,
+            providerId: providerItem.id,
+            method: "manual"
+          });
+          if (saved && saved.ok) {
+            if (!hasLinkGrant(entry.item.id, providerItem.id)) {
+              linkGrants.push({ caller: entry.item.id, provider: providerItem.id, method: "manual" });
+            }
+            toast("已允许模块联动：" + (entry.item.name || entry.item.id) + " → " + (providerItem.name || providerItem.id));
+          } else {
+            toast("保存联动授权失败：" + errorMessage(saved));
+          }
+        } catch (err) {
+          toast("保存联动授权失败：" + err.message);
+        }
+      }
+    }
     if (!providerItem) { fail("PAD-CAP-001", "capability provider not found: " + cap, false); return; }
     let target = findLiveProviderFrame(providerItem.id);
     if (!target) {
@@ -2017,6 +2162,13 @@
     $("plugins-view").classList.add("hidden");
     syncWidgetVisibility();
   });
+  $("links-btn").addEventListener("click", () => { loadLinksView(); });
+  $("links-close").addEventListener("click", () => {
+    $("links-view").classList.add("hidden");
+    syncWidgetVisibility();
+  });
+  $("link-allow").addEventListener("click", () => resolveLink(true));
+  $("link-deny").addEventListener("click", () => resolveLink(false));
   $("plugin-allow").addEventListener("click", () => resolvePlugin(true));
   $("plugin-deny").addEventListener("click", () => resolvePlugin(false));
   $("diag").addEventListener("click", () => { openDiagnostics(); syncWidgetVisibility(); });
@@ -2066,6 +2218,7 @@
   setInterval(tickClock, 1000);
   loadStatus();
   loadModules();
+  loadLinkGrants();
   loadPlugins(false);
   loadNetwork(false);
   loadDisplaySettings(false);

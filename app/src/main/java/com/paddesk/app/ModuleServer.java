@@ -447,6 +447,10 @@ public final class ModuleServer {
             "    capability: {\n" +
             "      invoke: function(capability, args){ return call('capability.invoke', {capability:capability, args:args || {}}); }\n" +
             "    },\n" +
+            "    capabilities: {\n" +
+            "      list: function(){ return call('capabilities.list', {}); },\n" +
+            "      describe: function(id){ return call('capabilities.describe', {id:id}); }\n" +
+            "    },\n" +
             "    events: {\n" +
             "      on: on,\n" +
             "      off: off,\n" +

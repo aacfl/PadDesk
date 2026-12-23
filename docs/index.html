@@ -173,7 +173,7 @@
 
 <main>
   <div class="wrap hero">
-    <span class="badge"><span class="dot"></span> 规范基线 v1.4 · 运行时 0.11.1 · 真机验证通过</span>
+    <span class="badge"><span class="dot"></span> 规范基线 v1.11 · 运行时 0.15.0 · 真机验证通过</span>
     <h1>PadDesk<br>旧平板模块化能力宿主框架</h1>
     <p class="lead">
       面向 Android 7.1 旧平板的独立模块框架：框架只负责显示、切换、发现与能力仲裁，
@@ -264,7 +264,7 @@
 
   <section id="spec">
     <div class="wrap">
-      <h2>规范体系（正式基线 v1.4）</h2>
+      <h2>规范体系（正式基线 v1.11）</h2>
       <p class="sub">规范先行：所有后续功能按统一契约接入，不把临时逻辑写进框架核心。</p>
       <table>
         <thead><tr><th>文档 / 契约</th><th>内容</th></tr></thead>
@@ -307,6 +307,7 @@
             <li>按需自动重载（最小 10 秒、仅可见时触发）；多 iframe RPC 按来源窗口路由</li>
             <li>未声明小部件返回 <code>PAD-MOD-010</code>；真机验证多小部件隔离与超限回退</li>
             <li>0.13.0 桌面编辑：长按网格空白/标题栏显示 8×16 虚线网格，拖动移动小部件并吸附，布局持久化与重置</li>
+            <li>0.15.0 模块能力自描述与联动：<code>provides</code> 标准接口介绍、<code>PadDesk.capabilities.list()/describe()</code> 能力目录、<code>core.module.link</code> 权限与首次联动手动确认（菜单「模块联动」可撤销）</li>
           </ul>
         </div>
         <div class="card">

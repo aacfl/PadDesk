@@ -1,7 +1,7 @@
 # PadDesk 框架标准规范（Framework Specification）
 
-- 文档版本：1.10
-- 目标框架版本：0.14.x（规范先行，运行时逐步对齐；P4 接口先标准化）
+- 文档版本：1.11
+- 目标框架版本：0.15.x（规范先行，运行时逐步对齐；P4 接口先标准化）
 - 适用设备：希沃 XP22A（Android 7.1.2 / API 25，2GB RAM，非 root），同时为后续 Android 版本保留迁移边界
 - 状态：正式基线规范。后续任何模块、插件、原生能力、局域网设备、副屏/输入/媒体/传感器功能都以此为准。
 - 配套详细规范：
@@ -133,7 +133,7 @@ PadDesk 的定位不是“一个写死的桌面应用”，而是一个**可长�
 - **兼容性**：`minFramework`、`maxFramework`、`minApiLevel`
 - **入口**：`entry`（web/theme）、`package`（app/plugin/bridge）、`provider`（plugin/bridge 服务描述）
 - **权限**：`permissions`（权限 ID 数组）
-- **能力**：`provides`（提供的能力及版本）、`requires`（依赖的能力，可选/必需）
+- **能力**：`provides`（提供的能力及版本，0.15.0 起为每个能力附带标准接口描述：`title`/`description`/`whenToUse`/`parameters`/`returns`/`examples`/`linkable`，见 5.5）、`requires`（依赖的能力，可选/必需；旧式显式声明，兼容保留）
 - **依赖与冲突**：`dependencies`、`conflicts`
 - **界面**：`ui`（默认窗口模式、方向、可缩放、主题变量、小部件布局 `widget`）
 - **网络**：`network`（localhost/lan/internet、监听、发现、主机、端口、协议）
@@ -292,6 +292,7 @@ discovered → validating → installed → disabled/enabled
 - `core.notify.*`：通知、声音、震动
 - `core.clipboard.*`：剪贴板读写
 - `core.events.*`：事件发布/订阅
+- `core.module.*`：模块联动（`core.module.link`：读取其他模块公开的能力接口介绍并按需调用，首次与某提供方模块联动需用户确认）
 - `core.bridge.*`：设备发现、会话、流通道
 
 ### 5.4 能力描述
@@ -310,6 +311,112 @@ discovered → validating → installed → disabled/enabled
 ```
 
 能力调用必须携带调用方模块 ID、权限令牌、超时与取消信号；Core 负责校验权限、路由到提供者、超时与错误映射。
+
+### 5.5 模块能力自描述与联动（0.15.0）
+
+**目标**：新增模块无需修改其他模块的代码或提示词。提供方在清单中自带标准接口介绍；调用方（例如语音助手）联动前先通过框架读取能力目录与介绍，再按介绍构造参数调用。框架负责发现、首次联动确认与授权记录。
+
+#### 能力接口描述（`provides`）
+
+模块在 `manifest.json` 的 `provides` 中为每个对外能力提供标准描述（Schema 见 `spec/manifest.schema.json` 的 `providesItem`）：
+
+| 字段 | 必填 | 说明 |
+|---|---|---|
+| `id` | 是 | 能力 ID，全局唯一，建议 `<模块域>.<对象>.<动作>` |
+| `version` | 是 | 能力 SemVer 版本 |
+| `title` | 标准要求 | 能力短名称（1–80 字），供用户与调用方模型识别 |
+| `description` | 标准要求 | 能力说明（≤2000 字）：做什么、参数含义、限制与副作用；面向用户与模型，不写调用方私有信息 |
+| `whenToUse` | 推荐 | 适用场景字符串数组（≤8 条，每条 ≤200 字） |
+| `parameters` | 标准要求 | 调用参数 JSON Schema（顶层 `type: "object"`、`properties`、`required` 等） |
+| `returns` | 标准要求 | 返回结果 JSON Schema |
+| `examples` | 推荐 | 调用示例数组（≤5 条），每条 `{ description?, args?, result? }` |
+| `linkable` | 否 | 是否允许其他模块通过 `core.module.link` 动态发现并调用，默认 `true`；`false` 时不进入能力目录且禁止动态联动 |
+
+示例：
+
+```json
+"provides": [
+  {
+    "id": "mihome.devices.list",
+    "version": "1.0.0",
+    "title": "获取米家设备列表",
+    "description": "列出当前小米账号下的全部米家设备，返回设备名称、did、型号、在线状态与房间；控制设备前可先调用本能力确认设备。",
+    "whenToUse": [
+      "用户询问家里有哪些设备或某设备是否在线",
+      "控制设备前需要确定设备名称或 did"
+    ],
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "refresh": { "type": "boolean", "description": "是否强制刷新云端设备列表" }
+      }
+    },
+    "returns": {
+      "type": "object",
+      "properties": {
+        "devices": { "type": "array", "items": { "type": "object" } }
+      }
+    },
+    "examples": [
+      { "description": "列出全部设备", "args": { "refresh": false } }
+    ],
+    "linkable": true
+  }
+]
+```
+
+规则：
+- 新增/重构模块按标准填写全部字段；旧模块缺失字段仍可被发现，但调用方应视为介绍不完整，不猜测未声明的参数。
+- `parameters`/`returns` 使用 JSON Schema 子集（`type`/`properties`/`required`/`enum`/`items`/`description`）。
+- 能力版本变化时调用方应重新读取介绍；能力不兼容变更提升 `version` 主版本，返回 `PAD-CAP-002`。
+
+#### 能力目录（框架发现接口）
+
+声明 `core.module.link` 权限的模块可使用 Bridge 发现接口：
+
+```js
+// 读取全部可联动能力
+const caps = await PadDesk.capabilities.list();
+// [{ module: { id, name, version, icon, accent },
+//    capability: { id, version, title, description, whenToUse, parameters, returns, examples, linkable },
+//    linked: false }]
+
+// 按能力 ID 读取单条介绍（不存在返回 PAD-CAP-001）
+const one = await PadDesk.capabilities.describe("mihome.devices.list");
+```
+
+规则：
+- 仅返回已安装、兼容、运行时可用的 `web` 模块中 `linkable != false` 的能力，不包含调用方自身。
+- `linked` 表示调用方与该提供方模块之间是否已有联动授权。
+- 读取目录需声明 `core.module.link`，否则返回 `PAD-PRM-001`。
+- 目录只含元数据，不触发提供方模块启动。
+
+#### 首次联动确认（手动确认，0.15.0）
+
+调用方用 `PadDesk.invoke(capId, args)` 调用未在自身 `requires` 中显式声明的其他模块能力时：
+
+1. 调用方必须声明 `core.module.link`，且目标能力 `linkable != false`；否则返回 `PAD-PRM-001` / `PAD-CAP-001`。
+2. 框架查找提供方模块；若调用方与提供方之间尚无联动授权，Shell 弹出「模块联动确认」，展示调用方名称、提供方名称、能力标题与说明。
+3. 用户点「拒绝」：返回 `PAD-PRM-001`（`module link denied by user`），不建立调用、不保存授权。
+4. 用户点「允许」：框架将授权写入 `files/framework/links.json`（`caller`、`provider`、`grantedAt`、`method: "manual"`），写入审计日志 `module.link.grant`，本次调用继续路由到提供方。
+5. 之后同一对模块的联动直接放行（按模块对记录，覆盖该提供方所有 `linkable` 能力）。用户可在首页菜单「模块联动」查看并撤销授权（`POST /api/links/revoke`，审计 `module.link.revoke`）。
+6. 多个并发首次请求串行弹窗，不丢失请求；提供方按需启动隐藏 service iframe；提供方不可用/未注册/超时返回 `PAD-CAP-003` / `PAD-CAP-004`。
+7. 兼容旧方式：调用方在 `requires` 中显式声明能力 ID 时保持原路径，不弹联动确认（用于已知固定依赖）。新模块推荐只声明 `core.module.link` + 读取能力目录，不写死其他模块 ID。
+
+#### 标准联动流程（调用方义务）
+
+1. 启动时或联动前调用 `PadDesk.capabilities.list()` 读取能力目录，按模块版本缓存；模块版本变化后重新读取。
+2. 根据 `capability.title/description/whenToUse/parameters/returns` 生成工具定义或提示词，不依赖写死的模块 ID 或能力名。
+3. 用户意图命中后按 `parameters` 构造 `args`，调用 `PadDesk.invoke(capability.id, args)`。
+4. 按错误码处理失败：`PAD-PRM-001`（被拒绝/未授权）、`PAD-CAP-001`（无提供者/不可联动/不存在）、`PAD-CAP-003`（提供者未运行）、`PAD-CAP-004`（超时）。
+5. 不猜测未声明参数；介绍不完整时提示用户升级对应模块。
+
+#### 语音确认（预留，0.16.0）
+
+- 后续版本支持用语音完成同一「模块联动确认」，与手动确认共用确认会话、`links.json` 授权记录与撤销入口，授权记录 `method: "voice"`。
+- 确认提示文本与一次性确认令牌由框架生成，语音助手模块只负责朗读与回传识别结果，不得自行伪造确认；待确认会话默认 30 秒过期。
+- 语音确认需新增权限 `core.voice.confirm`（sensitive，0.16.0 定义），仅语音助手类模块可声明；事件主题与桥接接口在 0.16.0 规范中固化。
+- 0.15.0 仅实现手动确认；语音确认完成前不得通过模块间私有约定绕过手动确认。
 
 ---
 
@@ -361,6 +468,10 @@ off();
 
 // 能力调用
 await PadDesk.invoke("net.lan.discover", { timeoutMs: 3000 });
+
+// 读取其他模块公开的能力接口介绍（0.15.0，需 core.module.link）
+const caps = await PadDesk.capabilities.list();
+const info = await PadDesk.capabilities.describe("mihome.devices.list");
 ```
 
 请求信封：
@@ -402,7 +513,7 @@ await PadDesk.invoke("net.lan.discover", { timeoutMs: 3000 });
 规则：
 
 - `moduleId` 由宿主根据来源/令牌绑定，模块不能伪造。
-- 方法白名单由模块 `permissions` 与 `requires` 决定；未授权调用直接返回 `PAD-PRM-001`。
+- 方法白名单由模块 `permissions` 与 `requires` 决定；未授权调用直接返回 `PAD-PRM-001`。0.15.0 起：声明 `core.module.link` 的模块可读取能力目录并动态联动其他模块 `linkable` 能力，首次与某提供方模块联动需用户在 Shell 手动确认（见 5.5）。
 - 事件订阅需 `core.events.subscribe` 权限；只允许订阅声明过的主题或公共主题。
 - Bridge 不支持同步阻塞调用；长任务必须返回任务 ID 并通过事件/流上报。
 - 传输二进制数据使用 `ArrayBuffer`/分块流接口，不塞入 JSON。
@@ -621,7 +732,7 @@ await PadDesk.invoke("net.lan.discover", { timeoutMs: 3000 });
   - 同一 `apiLevel` 内只新增可选字段/方法/权限，不改变已有语义。
   - 废弃能力先标记 `deprecated` 至少一个小版本周期，再移除。
   - 框架升级不得删除模块私有数据；迁移失败可回滚。
-- **清单演进**：新增字段必须可选或有默认值；未知 `x-*` 字段保留；`schemaVersion` 升级提供迁移器。0.6.0 新增的 `ui.defaultMode="widget"` 与 `ui.widget` 为可选增量，保持 `schemaVersion=1`；旧框架忽略未知 `ui` 值并按普通卡片展示。0.11.0 将小部件网格扩展为 16 列（`w` 1–16）；0.12.0 将网格扩展为 16 列 × 8 行（`w` 1–16、`h` 1–8，默认 4×2）并引入框架内置小部件（时间日期 4×2），保留第 1 行第 16 列给右上角控件；0.13.0 增加桌面编辑模式（长按进入、虚线网格、拖动移动与本地布局持久化），仍保持 `schemaVersion=1`；旧清单数值按新网格解释。
+- **清单演进**：新增字段必须可选或有默认值；未知 `x-*` 字段保留；`schemaVersion` 升级提供迁移器。0.6.0 新增的 `ui.defaultMode="widget"` 与 `ui.widget` 为可选增量，保持 `schemaVersion=1`；旧框架忽略未知 `ui` 值并按普通卡片展示。0.11.0 将小部件网格扩展为 16 列（`w` 1–16）；0.12.0 将网格扩展为 16 列 × 8 行（`w` 1–16、`h` 1–8，默认 4×2）并引入框架内置小部件（时间日期 4×2），保留第 1 行第 16 列给右上角控件；0.13.0 增加桌面编辑模式（长按进入、虚线网格、拖动移动与本地布局持久化），仍保持 `schemaVersion=1`；旧清单数值按新网格解释。0.15.0 为 `provides` 增加可选标准接口描述字段（`title`/`description`/`whenToUse`/`parameters`/`returns`/`examples`/`linkable`），新增权限 `core.module.link` 与能力目录桥接、首次联动手动确认与授权存储，保持 `schemaVersion=1`，旧清单与旧式 `requires` 调用继续兼容。
 
 ---
 
@@ -665,7 +776,7 @@ await PadDesk.invoke("net.lan.discover", { timeoutMs: 3000 });
 
 ## 15. 分阶段实施路线（与当前实现对照）
 
-| 阶段 | 内容 | 当前状态（0.13.0：P0–P1 完成，P2 基础、P3 局域网运行时与无线模块部署、P4 部分运行时完成，规范 v1.9） |
+| 阶段 | 内容 | 当前状态（0.15.0：P0–P1 完成，P2 基础与模块能力自描述/手动联动确认、P3 局域网运行时与无线模块部署、P4 部分运行时完成，规范 v1.11） |
 |---|---|---|
 | P0 规范 | 本文档 + manifest Schema + 权限/错误码表 + LAN/设备/插件详细规范 | 已完成（规范 v1.3：新增 0.9.0 无线模块部署标准；权限/错误码目录同步扩展） |
 | P1 核心加固 | 清单校验/版本兼容、每模块独立来源与沙箱、Bridge 令牌、权限管理、配置/状态存储、日志/诊断、崩溃恢复、全屏/默认桌面/开机自启、主页小部件宿主 | 已完成：随机令牌核心 API、每模块独立本地来源 + CSP + 沙箱 iframe、JS Bridge、权限默认拒绝/弹窗/持久化、模块原子配置存储、环形日志与诊断页、GeckoView 会话崩溃恢复、沉浸式全屏、开机自启接收器、清单兼容校验；0.6.0 新增小部件模式（`ui.defaultMode=widget`、`ui.widget`、`/api/open?mode=widget`、多 iframe RPC 路由、可见性通知与差异更新）；0.11.0 改为 16 列自由尺寸单页网格；0.12.0 扩展为 16 列 × 8 行（`w` 1–16、`h` 1–8，行优先首次适配放置，溢出保留为卡片），新增框架内置时间日期小部件（16×2）与底部固定模块行 |

@@ -125,6 +125,36 @@ def validate_manifest(mod_dir, manifest):
                 cv = item.get("version")
                 if not isinstance(cv, str) or not SEMVER_RE.match(cv):
                     errs.append(("PAD-MOD-002", f"provides.version must be SemVer for {cid}"))
+                # 0.15.0 standard capability interface description fields
+                if "title" in item and (not isinstance(item["title"], str) or not (1 <= len(item["title"]) <= 80)):
+                    errs.append(("PAD-MOD-002", f"provides.title must be a string 1..80 for {cid}"))
+                if "description" in item and (not isinstance(item["description"], str) or len(item["description"]) > 2000):
+                    errs.append(("PAD-MOD-002", f"provides.description must be a string <= 2000 for {cid}"))
+                if "whenToUse" in item:
+                    w = item["whenToUse"]
+                    if not isinstance(w, list) or len(w) > 8 or any(not isinstance(x, str) or not (1 <= len(x) <= 200) for x in w):
+                        errs.append(("PAD-MOD-002", f"provides.whenToUse must be an array of 1..8 strings <= 200 for {cid}"))
+                for k in ("parameters", "returns"):
+                    if k in item and not isinstance(item[k], dict):
+                        errs.append(("PAD-MOD-002", f"provides.{k} must be an object (JSON Schema) for {cid}"))
+                if "examples" in item:
+                    ex = item["examples"]
+                    if not isinstance(ex, list) or len(ex) > 5:
+                        errs.append(("PAD-MOD-002", f"provides.examples must be an array (<= 5 items) for {cid}"))
+                    else:
+                        for e in ex:
+                            if not isinstance(e, dict):
+                                errs.append(("PAD-MOD-002", f"provides.examples item must be an object for {cid}"))
+                                continue
+                            if "description" in e and (not isinstance(e["description"], str) or len(e["description"]) > 200):
+                                errs.append(("PAD-MOD-002", f"provides.examples.description must be a string <= 200 for {cid}"))
+                            if "args" in e and not isinstance(e["args"], dict):
+                                errs.append(("PAD-MOD-002", f"provides.examples.args must be an object for {cid}"))
+                            unknown_ex = set(e.keys()) - {"description", "args", "result"}
+                            if unknown_ex:
+                                errs.append(("PAD-MOD-002", f"provides.examples has unknown fields {sorted(unknown_ex)} for {cid}"))
+                if "linkable" in item and not isinstance(item["linkable"], bool):
+                    errs.append(("PAD-MOD-002", f"provides.linkable must be boolean for {cid}"))
 
     ui = manifest.get("ui")
     if ui is not None:

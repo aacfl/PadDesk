@@ -1,6 +1,6 @@
 # PadDesk 插件开发与打包规范（Host-only Toolchain）
 
-- 文档版本：1.0
+- 文档版本：1.1
 - 关联文档：`docs/FRAMEWORK_SPEC.md`、`docs/DEVICE_SERVICES.md`、`spec/manifest.schema.json`、`spec/permissions.json`、`spec/error-codes.json`
 - 状态：正式规范基线，对应实施路线 P2（插件体系）与 P5（工具链）
 - 核心原则：**插件开发、编译、校验、打包全部在本机完成，不在平板上完成**。平板只负责安装/加载已构建并校验通过的模块包或插件 APK。
@@ -210,6 +210,44 @@ interface IPadDeskPluginCallback {
 - 包校验顺序：结构/路径安全 → manifest Schema → 版本兼容 → 权限 ID 合法性 → 哈希 → 签名（若声明）→ 依赖/冲突。
 - 安装/卸载/回滚均由 `PackageManagerService` 在框架进程执行；平板端不执行任何构建工具。
 
+### 3.4 模块能力自描述与联动（0.15.0）
+
+对外提供能力的模块在清单 `provides` 中为每个能力填写标准接口介绍，供用户界面与其他模块（例如语音助手）阅读，调用方无需写死该模块的 ID 或工具定义：
+
+```json
+{
+  "id": "mihome.devices.list",
+  "version": "1.0.0",
+  "title": "获取米家设备列表",
+  "description": "列出当前小米账号下的全部米家设备（名称、did、型号、在线状态、房间）。",
+  "whenToUse": ["用户询问家里有哪些设备", "控制设备前确认设备名称"],
+  "parameters": {
+    "type": "object",
+    "properties": { "refresh": { "type": "boolean", "description": "是否强制刷新云端列表" } }
+  },
+  "returns": {
+    "type": "object",
+    "properties": { "devices": { "type": "array", "items": { "type": "object" } } }
+  },
+  "examples": [{ "description": "列出全部设备", "args": { "refresh": false } }],
+  "linkable": true
+}
+```
+
+- `linkable` 默认 `true`；设为 `false` 时能力不进入能力目录且禁止其他模块动态联动（旧式 `requires` 显式依赖仍兼容）。
+- 提供方实现：`PadDesk.provide("mihome.devices.list", async (args) => result)`（现有方式不变）。
+- 调用方声明权限 `core.module.link`，联动前读取目录与介绍：
+
+```js
+const caps = await PadDesk.capabilities.list();        // 全部可联动能力 + linked 状态
+const info = await PadDesk.capabilities.describe("mihome.devices.list");
+const res = await PadDesk.invoke(info.capability.id, args); // 首次联动由框架弹窗让用户手动确认
+```
+
+- 首次调用某提供方模块的能力时，Shell 弹出「模块联动确认」（调用方、提供方、能力标题与说明），用户允许后写入 `files/framework/links.json` 并继续调用；拒绝返回 `PAD-PRM-001`。授权可在首页菜单「模块联动」中查看与撤销。
+- 语音确认（0.16.0 预留）：与手动确认共用授权记录与撤销入口，授权 `method="voice"`；提示文本与一次性令牌由框架生成。0.15.0 只提供手动确认。
+- 校验：`paddesk-tool validate` 会检查 `provides` 新增字段的类型与长度；旧模块缺少新字段仍可通过校验，但新模块应按标准填写完整介绍。
+
 ---
 
 ## 4. 本机命令行工具（`tools/paddesk-tool`）
@@ -303,7 +341,7 @@ $ADB shell rm /data/local/tmp/plugin.apk
 
 1. **新建**：用 `paddesk-tool new` 生成模块/插件骨架，填写 `manifest.json`（`schemaVersion: 1`、唯一 `id`、SemVer `version`、准确 `type`）。
 2. **权限最小化**：只声明实际使用的权限；权限 ID 必须存在于 `spec/permissions.json`；未定义权限会导致校验失败（`PAD-MOD-003` / `PAD-PRM-004`）。
-3. **能力声明**：模块在 `requires` 中声明所需能力；插件在 `provider.capabilities` 与 `provides` 中声明提供的能力与版本。
+3. **能力声明**：对外提供能力的模块在 `provides` 中填写标准接口介绍（`title`/`description`/`whenToUse`/`parameters`/`returns`/`examples`/`linkable`，见 3.4）；需要联动其他模块的调用方声明 `core.module.link` 权限，通过 `PadDesk.capabilities.list()/describe()` 读取介绍后再调用，不写死其他模块 ID；旧式 `requires` 仅用于固定依赖并兼容保留；插件在 `provider.capabilities` 与 `provides` 中声明提供的能力与版本。
 4. **本机校验**：`paddesk-tool validate <dir>` 通过；`pack` 生成 `.pdpkg`；检查 `checksums.sha256`。
 5. **本机签名**：发布包使用正式签名密钥；调试包使用本地调试密钥；不得在平板保存签名密钥。
 6. **文档**：模块/插件包含 `README.md`，说明权限、能力、错误处理与隐私影响（摄像头/麦克风/传感器/局域网必须说明数据去向）。

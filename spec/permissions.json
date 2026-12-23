@@ -343,6 +343,12 @@
       "risk": "sensitive",
       "phase": 2,
       "description": "在系统浏览器中打开网页链接"
+    },
+    {
+      "id": "core.module.link",
+      "risk": "normal",
+      "phase": 2,
+      "description": "读取其他模块公开的能力接口介绍（capabilities.list/describe）并按需调用；首次与某提供方模块联动需用户确认"
     }
   ]
 }
