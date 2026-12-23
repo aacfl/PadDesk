@@ -43,6 +43,10 @@
 |---|---|---|---|---|
 | `media.microphone.start` | `core.media.microphone` + Android `RECORD_AUDIO` | 打开麦克风采集会话 | `{ sampleRate?: 8000/16000/44100/48000, channels?: 1/2, encoding?: "pcm16", frameMs?: 20, echoCancellation?: bool, noiseSuppression?: bool }` | `{ sessionId, streamId, sampleRate, channels, encoding, frameMs }` |
 | `media.microphone.stop` | 同上 | 关闭麦克风会话并释放硬件 | `{ sessionId }` | `{ ok: true }` |
+| `voice.wakeword.start` | `core.voice.wakeword` + Android `RECORD_AUDIO` | 启动离线语音唤醒前台服务并监听 | `{ threshold?: 0.05..0.95 }` | `{ running, listening, triggered, paused, keyword, threshold, sampleRate }` |
+| `voice.wakeword.stop` | 同上 | 停止唤醒服务并释放麦克风 | `{}` | `{ running: false, ... }` |
+| `voice.wakeword.resume` | 同上 | 唤醒触发后恢复监听 | `{}` | 状态对象 |
+| `voice.wakeword.status` | 同上 | 查询唤醒服务状态 | `{}` | 状态对象 |
 | `media.camera.open` | `core.media.camera` + Android `CAMERA` | 打开摄像头预览/采集会话 | `{ facing?: "front"|"back", width?: int, height?: int, fps?: int, format?: "yuv420"|"jpeg" }` | `{ sessionId, streamId, facing, width, height, fps, format }` |
 | `media.camera.close` | 同上 | 关闭摄像头会话 | `{ sessionId }` | `{ ok: true }` |
 | `media.camera.snapshot` | `core.media.camera` | 单帧拍照（基于活动或新建会话） | `{ sessionId?, format?: "jpeg"|"png", quality?: 1..100 }` | `{ streamId, format, width, height, byteLength }` |
@@ -84,6 +88,7 @@
 ### 2.5 媒体事件
 
 - `core.media.microphone.started` / `stopped` / `error`
+- `core.voice.wakeword.detected`：离线唤醒命中，payload `{ keyword, ts }`
 - `core.media.camera.opened` / `closed` / `error`
 - `core.media.playback.started` / `interrupted` / `stopped`
 - `core.media.record.started` / `stopped` / `error`
@@ -240,6 +245,7 @@
 | 能力/资源 | 框架权限 | Android 权限/系统授权 | 风险 | 默认 |
 |---|---|---|---|---|
 | 麦克风 | `core.media.microphone` | `RECORD_AUDIO`（运行时） | dangerous | 拒绝，首次弹窗 |
+| 语音唤醒 | `core.voice.wakeword` | `RECORD_AUDIO`（运行时） | dangerous | 拒绝，首次弹窗 |
 | 摄像头 | `core.media.camera` | `CAMERA`（运行时） | dangerous | 拒绝，首次弹窗 |
 | 音频播放 | `core.media.playback` | 无（音频焦点） | sensitive | 首次确认 |
 | 录制 | `core.media.record` | 对应采集权限 | dangerous | 拒绝，首次弹窗 |

@@ -17,6 +17,8 @@ STAGE=$OUT/stage
 DEPS=$OUT/deps
 GV=$TMP/gv131x
 M2=${GRADLE_CACHE:-$HOME/.gradle/caches/modules-2/files-2.1}
+SHERPA_AAR=${SHERPA_AAR:-$TMP/wakeword/sherpa-onnx-2.0.4.aar}
+SHERPA_MODEL=${SHERPA_MODEL:-$TMP/wakeword/sherpa-onnx-kws-zipformer-wenetspeech-3.3M-2024-01-01-mobile}
 
 rm -rf "$OUT"
 mkdir -p "$OUT" "$STAGE/assets" "$STAGE/lib/arm64-v8a" "$DEPS/classes" "$OUT/compiled" "$OUT/gen" "$OUT/classes" "$OUT/dex"
@@ -66,13 +68,22 @@ if [ ! -f "$DEPS/geckoview.jar" ]; then
   mv "$DEPS/tmp-gv/classes.jar" "$DEPS/geckoview.jar"
   rmdir "$DEPS/tmp-gv"
 fi
+if [ ! -f "$DEPS/sherpa-onnx.jar" ]; then
+  if [ ! -f "$SHERPA_AAR" ]; then
+    echo "missing sherpa-onnx AAR: $SHERPA_AAR" >&2
+    exit 1
+  fi
+  unzip -o -q "$SHERPA_AAR" classes.jar -d "$DEPS/tmp-sherpa"
+  mv "$DEPS/tmp-sherpa/classes.jar" "$DEPS/sherpa-onnx.jar"
+  rmdir "$DEPS/tmp-sherpa"
+fi
 if [ ! -f "$DEPS/geckoview-exoplayer2.jar" ]; then
   unzip -o -q "$TMP/deps/geckoview-exoplayer2.aar" classes.jar -d "$DEPS/tmp-exo"
   mv "$DEPS/tmp-exo/classes.jar" "$DEPS/geckoview-exoplayer2.jar"
   rmdir "$DEPS/tmp-exo"
 fi
 
-CP="$PLATFORM:$DEPS/geckoview.jar:$DEPS/geckoview-exoplayer2.jar:$DEPS/core.jar:$DEPS/core-runtime.jar:$DEPS/lifecycle-runtime.jar:$DEPS/lifecycle-process.jar:$DEPS/lifecycle-viewmodel.jar:$DEPS/lifecycle-viewmodel-savedstate.jar:$DEPS/lifecycle-livedata-core.jar:$DEPS/interpolator.jar:$DEPS/versionedparcelable.jar:$DEPS/annotation-experimental.jar"
+CP="$PLATFORM:$DEPS/geckoview.jar:$DEPS/geckoview-exoplayer2.jar:$DEPS/sherpa-onnx.jar:$DEPS/core.jar:$DEPS/core-runtime.jar:$DEPS/lifecycle-runtime.jar:$DEPS/lifecycle-process.jar:$DEPS/lifecycle-viewmodel.jar:$DEPS/lifecycle-viewmodel-savedstate.jar:$DEPS/lifecycle-livedata-core.jar:$DEPS/interpolator.jar:$DEPS/versionedparcelable.jar:$DEPS/annotation-experimental.jar"
 CP="$CP:$M2/androidx.arch.core/core-common/2.2.0/5e1b8b81dfd5f52c56a8d53b18ca759c19a301f3/core-common-2.2.0.jar"
 CP="$CP:$M2/androidx.annotation/annotation-jvm/1.6.0/a7257339a052df0f91433cf9651231bbb802b502/annotation-jvm-1.6.0.jar"
 CP="$CP:$M2/androidx.collection/collection/1.1.0/1f27220b47669781457de0d600849a5de0e89909/collection-1.1.0.jar"
@@ -104,7 +115,7 @@ app_services = [strip_tools(s) for s in app_services]
 # Remove app's uses-sdk if present, add package/version/uses-sdk
 app = re.sub(r'\s*<uses-sdk\b[^>]*/>', '', app)
 app = app.replace('<manifest xmlns:android="http://schemas.android.com/apk/res/android">',
-                  '<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.paddesk.app" android:versionCode="23" android:versionName="0.13.1">\n\n    <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="34" />', 1)
+                  '<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.paddesk.app" android:versionCode="24" android:versionName="0.14.0">\n\n    <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="34" />', 1)
 # Merge permissions/features before <application
 extra = '\n'.join('    ' + p.strip() for p in perms + features)
 app = app.replace('<application', extra + '\n\n    <application', 1)
@@ -124,6 +135,16 @@ done
 cp -r "$ROOT/app/src/main/assets/shell" "$STAGE/assets/shell"
 cp "$GV/assets/omni.ja" "$STAGE/assets/omni.ja"
 cp -r "$GV/jni/arm64-v8a/." "$STAGE/lib/arm64-v8a/"
+mkdir -p "$STAGE/sherpa-aar"
+unzip -o -q "$SHERPA_AAR" 'jni/arm64-v8a/*.so' -d "$STAGE/sherpa-aar"
+cp "$STAGE/sherpa-aar"/jni/arm64-v8a/*.so "$STAGE/lib/arm64-v8a/"
+rm -rf "$STAGE/sherpa-aar"
+mkdir -p "$STAGE/assets/wakeword"
+cp "$SHERPA_MODEL/encoder-epoch-12-avg-2-chunk-16-left-64.int8.onnx" "$STAGE/assets/wakeword/encoder.int8.onnx"
+cp "$SHERPA_MODEL/decoder-epoch-12-avg-2-chunk-16-left-64.onnx" "$STAGE/assets/wakeword/decoder.onnx"
+cp "$SHERPA_MODEL/joiner-epoch-12-avg-2-chunk-16-left-64.int8.onnx" "$STAGE/assets/wakeword/joiner.int8.onnx"
+cp "$SHERPA_MODEL/tokens.txt" "$STAGE/assets/wakeword/tokens.txt"
+printf 'x iǎo ài t óng x ué @小爱同学\n' > "$STAGE/assets/wakeword/keywords.txt"
 
 "$BT/aapt2" link \
   -o "$OUT/base.apk" \
@@ -154,6 +175,7 @@ nice -n 10 "$BT/aidl" --lang=java -I"$ROOT/tools/sdk/aidl" -o"$OUT/aidl-gen" \
   "$OUT/app.jar" \
   "$DEPS/geckoview.jar" \
   "$DEPS/geckoview-exoplayer2.jar" \
+  "$DEPS/sherpa-onnx.jar" \
   "$DEPS/core.jar" \
   "$DEPS/core-runtime.jar" \
   "$M2/androidx.arch.core/core-common/2.2.0/5e1b8b81dfd5f52c56a8d53b18ca759c19a301f3/core-common-2.2.0.jar" \

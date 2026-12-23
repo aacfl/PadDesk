@@ -21,6 +21,7 @@ public final class Permissions {
             "core.input.accessibility", "core.input.capture",
             "core.media.camera", "core.media.microphone", "core.media.playback",
             "core.media.record", "core.media.encode", "core.media.volume",
+            "core.voice.wakeword",
             "core.system.boot", "core.system.foreground", "core.system.wakelock",
             "core.system.settings", "core.system.install", "core.system.launcher",
             "core.system.alarm", "core.system.browser",

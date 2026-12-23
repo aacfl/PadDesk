@@ -59,6 +59,8 @@ public final class LocalServer {
         this.system = new SystemService(this.context);
         this.plugins = new PluginManager(this.context, events);
         this.network = new NetworkService(this.context, events);
+        WakeWordService.setEventBus(events);
+        WakeWordService.setMicBusyChecker(() -> media.hasActiveMicrophone());
     }
 
     public DisplayService getDisplayService() {
@@ -342,6 +344,8 @@ public final class LocalServer {
         JSONObject diag = statusJson();
         diag.put("uptimeMs", System.currentTimeMillis() - STARTED_AT);
         diag.put("permissions", PermissionManager.snapshot(context));
+        JSONObject wake = WakeWordService.status();
+        if (wake.has("result")) diag.put("wakeword", wake.optJSONObject("result"));
         android.app.ActivityManager am = (android.app.ActivityManager) context.getSystemService(Context.ACTIVITY_SERVICE);
         android.app.ActivityManager.MemoryInfo mi = new android.app.ActivityManager.MemoryInfo();
         am.getMemoryInfo(mi);
@@ -945,6 +949,30 @@ public final class LocalServer {
                     case "system.alarm.cancel": res = system.alarmCancel(args); break;
                     case "system.alarm.list": res = system.alarmList(); break;
                     case "system.location.get": res = system.locationGet(args); break;
+                    default:
+                        sendBridgeError(socket, "PAD-CAP-001", "unknown capability: " + capability, false, null);
+                        return;
+                }
+                sendServiceResult(socket, moduleId, capability, res);
+                return;
+            }
+            if (capability.startsWith("voice.wakeword.")) {
+                JSONObject err = checkPermission(item, moduleId, "core.voice.wakeword");
+                if (err != null) { sendBridgeError(socket, err.optString("code"), err.optString("message"), err.optBoolean("retryable"), err.optJSONObject("details")); return; }
+                JSONObject res;
+                switch (capability) {
+                    case "voice.wakeword.start":
+                        res = WakeWordService.start(context, args);
+                        break;
+                    case "voice.wakeword.stop":
+                        res = WakeWordService.stop(context);
+                        break;
+                    case "voice.wakeword.resume":
+                        res = WakeWordService.resume();
+                        break;
+                    case "voice.wakeword.status":
+                        res = WakeWordService.status();
+                        break;
                     default:
                         sendBridgeError(socket, "PAD-CAP-001", "unknown capability: " + capability, false, null);
                         return;

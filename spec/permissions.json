@@ -171,6 +171,12 @@
       "description": "使用麦克风"
     },
     {
+      "id": "core.voice.wakeword",
+      "risk": "dangerous",
+      "phase": 4,
+      "description": "离线语音唤醒（后台常驻麦克风关键词检测）"
+    },
+    {
       "id": "core.media.playback",
       "risk": "sensitive",
       "phase": 4,
