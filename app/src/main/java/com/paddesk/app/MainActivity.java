@@ -2,6 +2,7 @@ package com.paddesk.app;
 
 import android.Manifest;
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.pm.PackageManager;
 import android.os.Build;
 import android.os.Bundle;
@@ -10,9 +11,13 @@ import android.os.Looper;
 import android.view.View;
 import android.view.WindowManager;
 
+import org.mozilla.geckoview.GeckoResult;
 import org.mozilla.geckoview.GeckoRuntime;
 import org.mozilla.geckoview.GeckoSession;
 import org.mozilla.geckoview.GeckoView;
+
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * PadDesk: offline-first shell that renders local web modules with Mozilla GeckoView
@@ -100,6 +105,46 @@ public class MainActivity extends Activity {
             @Override
             public void onKill(GeckoSession s) {
                 recoverSession("content process killed");
+            }
+        });
+        session.setPromptDelegate(new GeckoSession.PromptDelegate() {
+            @Override
+            public GeckoResult<PromptResponse> onChoicePrompt(GeckoSession s, ChoicePrompt prompt) {
+                GeckoResult<PromptResponse> result = new GeckoResult<>();
+                runOnUiThread(() -> {
+                    if (prompt == null || prompt.choices == null || prompt.choices.length == 0) {
+                        result.complete(prompt != null ? prompt.dismiss() : null);
+                        return;
+                    }
+                    final int n = prompt.choices.length;
+                    final String[] labels = new String[n];
+                    final boolean[] checked = new boolean[n];
+                    for (int i = 0; i < n; i++) {
+                        labels[i] = prompt.choices[i].label == null ? "" : prompt.choices[i].label;
+                        checked[i] = prompt.choices[i].selected;
+                    }
+                    AlertDialog.Builder b = new AlertDialog.Builder(MainActivity.this);
+                    if (prompt.title != null && !prompt.title.isEmpty()) b.setTitle(prompt.title);
+                    if (prompt.type == ChoicePrompt.Type.MULTIPLE) {
+                        b.setMultiChoiceItems(labels, checked, (d, which, isChecked) -> checked[which] = isChecked);
+                        b.setPositiveButton("确定", (d, w) -> {
+                            List<ChoicePrompt.Choice> selected = new ArrayList<>();
+                            for (int i = 0; i < n; i++) {
+                                if (checked[i]) selected.add(prompt.choices[i]);
+                            }
+                            result.complete(prompt.confirm(selected.toArray(new ChoicePrompt.Choice[0])));
+                        });
+                        b.setNegativeButton("取消", (d, w) -> result.complete(prompt.dismiss()));
+                    } else {
+                        b.setItems(labels, (d, which) -> result.complete(prompt.confirm(prompt.choices[which])));
+                        b.setNegativeButton("取消", (d, w) -> result.complete(prompt.dismiss()));
+                    }
+                    b.setOnCancelListener(d -> {
+                        if (!prompt.isComplete()) result.complete(prompt.dismiss());
+                    });
+                    b.show();
+                });
+                return result;
             }
         });
 
